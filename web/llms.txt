@@ -8,6 +8,10 @@
 App: https://cameratopo.pedalhidrografi.co/
 Código: https://github.com/pedalhidro/cameratopo
 Coletivo: https://pedalhidrografi.co/ (mapa principal: https://amora.pedalhidrografi.co/)
+Outros apps do coletivo: https://levabici.pedalhidrografi.co/ (bicicleta no
+transporte coletivo), https://simujaules.pedalhidrografi.co/ (simulador de
+energia do pedalar), https://busao.bicisampa.info/ (ônibus e trens de São
+Paulo que levam bicicleta)
 
 ## O que dá pra fazer no app
 
