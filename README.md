@@ -43,6 +43,7 @@ cobertura do DEM o tile sai transparente.
 
 ```
 GET /health   → {"ok": true}
+GET /docs     → documentação pública da API (web/docs.html)
 ```
 
 ## Reamostragem, zoom e custo

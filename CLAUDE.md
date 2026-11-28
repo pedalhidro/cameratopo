@@ -10,7 +10,9 @@ multiplicada por um realce de declividade branco→preto γ-corrigido. A matemá
 referência canônica do comportamento-alvo** (não roda aqui; documentação viva).
 
 - `server.py` — Flask: `GET /{z}/{x}/{y}.png` (tiles), `GET /` + `/index.html`
-  (UI), `GET /vendor/<p>`, `GET /stats` (percentis por bbox), `GET /health`,
+  (UI), `GET /docs` (documentação da API de telhas — `web/docs.html`, estática e
+  legível sem JS; mudou parâmetro/default/camada EE, atualize a página e o
+  `llms.txt`), `GET /vendor/<p>`, `GET /stats` (percentis por bbox), `GET /health`,
   `GET /terrain/{z}/{x}/{y}.png?dem=` (terreno do modo 3D, ver abaixo),
   `GET /field/{z}/{x}/{y}.png?dem=&ss=` (campos pro navegador colorir).
   Tile ainda na fila cujo cliente já desistiu (`_client_gone`, espia o socket

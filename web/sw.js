@@ -7,13 +7,15 @@
  * Estratégia:
  * - Shell (index, vendor, manifest, ícones): stale-while-revalidate — abre
  *   instantâneo (e offline), atualiza por baixo; a próxima visita pega o novo.
+ * - Páginas que não são o shell (/docs): SÓ rede — navegação fora da raiz
+ *   não pode cair no "./" do cache, senão abriria o mapa no lugar dela.
  * - Tiles (/{z}/{x}/{y}.png, /ee/…, /field/…, /terrain/…), /stats e hosts externos (OSM, Esri,
  *   Nominatim, EE): SÓ rede — têm cache HTTP próprio (Cache-Control de 7 dias
  *   + v= de cache-buster) e são grandes demais pra duplicar no CacheStorage.
  */
 "use strict";
 
-const VERSION = "54";
+const VERSION = "55";
 const CACHE = `cameratopo-v${VERSION}`;
 
 const SHELL = [
@@ -52,6 +54,11 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;               // externos: só rede
   if (/^\/(\d+\/\d+\/\d+\.png|ee\/|terrain\/|field\/|stats|fx|health)/.test(url.pathname)) return;  // tiles/campos/terreno/stats: só rede
+
+  // Só a navegação pra RAIZ é o shell. Qualquer outra página (/docs, llms.txt
+  // aberto na barra) vai pra rede: mapeada no "./", ela abriria o mapa no lugar
+  // do documento pedido.
+  if (req.mode === "navigate" && !/^\/(index\.html)?$/.test(url.pathname)) return;
 
   // Shell: stale-while-revalidate (navegações caem no "./")
   const key = req.mode === "navigate" ? "./" : req;

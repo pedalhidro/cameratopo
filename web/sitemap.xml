@@ -4,4 +4,8 @@
     <loc>https://cameratopo.pedalhidrografi.co/</loc>
     <changefreq>monthly</changefreq>
   </url>
+  <url>
+    <loc>https://cameratopo.pedalhidrografi.co/docs</loc>
+    <changefreq>monthly</changefreq>
+  </url>
 </urlset>

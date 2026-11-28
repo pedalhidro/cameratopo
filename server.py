@@ -36,7 +36,7 @@ import threading
 import time
 import urllib.request
 
-from flask import Flask, Response, g, jsonify, request, send_from_directory
+from flask import Flask, Response, g, jsonify, redirect, request, send_from_directory
 
 import ee_source
 import render
@@ -317,6 +317,20 @@ def health():
 @app.get("/index.html")   # o worker da Cloudflare reescreve / → /index.html (como no amora)
 def index():
     return send_from_directory(WEB_DIR, "index.html")
+
+
+# Documentação da API de telhas: página estática, legível sem JS (buscadores e
+# leitores de página dos LLMs não rodam o app). Rota própria porque /docs não é
+# nome de arquivo; as variantes fazem 301 pra URL canônica, sem conteúdo duplicado.
+@app.get("/docs")
+def docs():
+    return send_from_directory(WEB_DIR, "docs.html")
+
+
+@app.get("/docs/")
+@app.get("/docs.html")
+def docs_alias():
+    return redirect("/docs", code=301)
 
 
 @app.get("/vendor/<path:p>")

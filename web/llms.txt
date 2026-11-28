@@ -32,8 +32,11 @@ Paulo que levam bicicleta)
 
 ## API pública (sem auth)
 
+Documentação completa, em HTML: https://cameratopo.pedalhidrografi.co/docs
+(parâmetros, fontes de elevação, exemplos, uso no QGIS, licenças).
+
 - Tiles XYZ do relevo: `/{z}/{x}/{y}.png?dem=fabdem|sp|ee&elevMin=<m>&elevMax=<m>&slopeMax=<m/m>&slopeGamma=<γ>&cycles=<n>&ss=<px>`
-  (qualquer parâmetro aceita `auto`; use o botão "Copiar URL de tiles" no app
+  (qualquer parâmetro aceita `auto`; use o botão "Copiar URL telhas (Topocor)" no app
   para obter a querystring da vista atual — serve em QGIS, OsmAnd, Leaflet…)
 - Camadas Earth Engine: `/ee/<id>/{z}/{x}/{y}.png` — ids: aridez-disc,
   aridez-cont, mapbiomas-2023, mapbiomas-1985, luzes, claro3g, eleicoes-cart,
