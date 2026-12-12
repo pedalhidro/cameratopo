@@ -39,9 +39,11 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   elevação, rios — cada uma uma expressão EE já visualizada, mapid cacheado
   por (camada, params que ela USA — `layer_param_sig`). **Grade
   populacional** (`worldpop-grade`, `popCell` 1–50 km, hash `pc=`): WorldPop
-  2025 somada em células de ÁREA IGUAL (EPSG:6933 com transform explícito em
-  metros da projeção — `atScale` mediria no equador e a célula não teria N²
-  km²); entrada lida no nível da PIRÂMIDE (média) com ~16 px por lado de
+  2025 somada em células de ÁREA IGUAL (cilíndrica equivalente, paralelo 30°
+  = EASE-Grid 2.0, com transform explícito em metros da projeção — `atScale`
+  mediria no equador e a célula não teria N² km²). O EE NÃO lê o código
+  `EPSG:6933` ("CRS … could not be parsed" no getMapId): vai por WKT, com
+  equivalentes em `POP_GRID_CRS` (`_layer_map_id` fica com o 1º aceito); entrada lida no nível da PIRÂMIDE (média) com ~16 px por lado de
   célula (escala exata do nível — escala intermediária com nearest pula px).
   ÚNICA camada que depende do ZOOM: célula < `POP_MIN_CELL_PX` px do tile no
   EQUADOR vira N·2^j km (mesma grade agregada; limiar igual em toda a grade =

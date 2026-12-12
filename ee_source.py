@@ -338,12 +338,16 @@ def _ly_worldpop(p):
 
 # ── Densidade populacional EM GRADE (camada worldpop-grade) ──────────────────
 # WorldPop 2025 (pessoas por pixel de 3″) agregado em células de N km
-# (`popCell`, 1–50) de uma grade de ÁREA IGUAL: EASE-Grid 2.0 global
-# (EPSG:6933, cilíndrica equivalente) com transform explícito em metros da
-# projeção — toda célula tem EXATAMENTE N² km² (o atScale mediria o "metro" no
-# equador, onde x e y da EASE não são metros de chão). Cilíndrica = células
-# alinhadas a lat/lon, retângulos no mapa (quadradas em ±30°; em SP, 1,12:1).
-# Origem 0 → células de N·2^j km aninham EXATAMENTE nas de N km.
+# (`popCell`, 1–50) de uma grade de ÁREA IGUAL: cilíndrica equivalente com
+# paralelo padrão 30° (a EASE-Grid 2.0 global) com transform explícito em
+# metros da projeção — toda célula tem EXATAMENTE N² km² (o atScale mediria o
+# "metro" no equador, onde x e y da EASE não são metros de chão). Cilíndrica =
+# células alinhadas a lat/lon, retângulos no mapa (quadradas em ±30°; em SP,
+# 1,12:1). Origem 0 → células de N·2^j km aninham EXATAMENTE nas de N km.
+# O EE NÃO conhece o código EPSG:6933 ("Projection: The CRS of a map projection
+# could not be parsed" no getMapId — produção, dez/2026): a grade vai por WKT,
+# com equivalentes na fila (POP_GRID_CRS; `_layer_map_id` fica com o 1º que o
+# EE aceitar).
 #
 # Custo limitado em qualquer zoom (endpoint público):
 #  - Cada célula lê ~16×16 px de entrada: a WorldPop é lida no nível da
@@ -375,6 +379,29 @@ POP_SCALE_DEFAULT = (0, 5000)   # hab/km² — = DEFAULTS.popMin/popMax do index
 POP_SCALE_CAP = 1_000_000       # teto do popMax (nenhuma célula chega perto)
 INFERNO7 = ["000004", "320a5e", "781c6d", "bc3754", "ed6925", "fbb61a", "fcffa4"]
 _EQUATOR_M = 40075016.686  # circunferência do Web Mercator
+
+# A EASE-Grid 2.0 (EPSG:6933) em WKT — SEM o AUTHORITY["EPSG","6933"] do
+# topo, senão o EE tentaria o código de novo.
+_EASE2_WKT = (
+    'PROJCS["WGS 84 / NSIDC EASE-Grid 2.0 Global",'
+    'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],'
+    'PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]],'
+    'PROJECTION["Cylindrical_Equal_Area"],'
+    'PARAMETER["standard_parallel_1",30],PARAMETER["central_meridian",0],'
+    'PARAMETER["false_easting",0],PARAMETER["false_northing",0],'
+    'UNIT["metre",1]]'
+)
+# Fila de CRSs da grade, todos cilíndricos de área igual (o EE recusa um CRS
+# que não sabe ler já no getMapId). Os três primeiros são a MESMA grade
+# (paralelo padrão 30°; elipsoide × esfera muda a área em ~0,1%); o último
+# (paralelo 0°, células mais esticadas longe do equador) é a rede de segurança.
+POP_GRID_CRS = [
+    _EASE2_WKT,
+    "ESRI:54017",   # World Behrmann = cilíndrica equivalente, paralelo 30°
+    "EPSG:3410",    # NSIDC EASE-Grid (1.0) global, esférica, paralelo 30°
+    "ESRI:54034",   # World Cylindrical Equal Area, paralelo 0°
+]
+_pop_crs_idx = 0    # 1º da fila que o EE aceitou (só avança sob _lock)
 
 
 def pop_cell_km(v):
@@ -429,7 +456,7 @@ def _ly_worldpop_grade(p):
             .multiply(4 ** k)
             .divide(ee.Image.pixelArea().divide(1e6))
             .setDefaultProjection(in_proj))
-    grid = ee.Projection("EPSG:6933", [cell, 0, 0, 0, -cell, 0])
+    grid = ee.Projection(POP_GRID_CRS[_pop_crs_idx], [cell, 0, 0, 0, -cell, 0])
     cells = (dens.reduceResolution(reducer=ee.Reducer.mean(),
                                    maxPixels=4096, bestEffort=True)
              .reproject(grid))
@@ -539,8 +566,7 @@ def fetch_layer_tile(layer, z, x, y, p):
         with _lock:
             ent = _mapids.get(key)
             if not ent or ent[1] <= now:
-                img = LAYERS[layer][0](p)
-                map_id = img.getMapId({})
+                map_id = _layer_map_id(layer, p)
                 ent = (map_id["tile_fetcher"].url_format, now + MAPID_TTL_S)
                 _mapids[key] = ent
                 _mapids.move_to_end(key)
@@ -548,3 +574,22 @@ def fetch_layer_tile(layer, z, x, y, p):
                     _mapids.popitem(last=False)
 
     return _fetch_png(ent[0].format(z=z, x=x, y=y), timeout=_LAYER_TILE_TIMEOUT_S)
+
+
+def _layer_map_id(layer, p):
+    """getMapId da camada (chamado sob _lock). Na grade populacional, CRS que
+    o EE não sabe ler → próximo da POP_GRID_CRS (uma vez por processo; o
+    escolhido fica). Qualquer outra falha sobe (→ tile transparente, retry)."""
+    global _pop_crs_idx
+    while True:
+        try:
+            return LAYERS[layer][0](p).getMapId({})
+        except Exception as exc:  # noqa: BLE001 — ee.EEException, sem importar ee aqui
+            msg = str(exc)   # visto: "Projection: The CRS of a map projection could not be parsed."
+            crs_err = "CRS" in msg and any(t in msg for t in ("parse", "nknown", "upport"))
+            if (LAYERS[layer][1] != "pop" or not crs_err
+                    or _pop_crs_idx >= len(POP_GRID_CRS) - 1):
+                raise
+            print(f"[ee] grade populacional: CRS #{_pop_crs_idx} recusado ({exc}); "
+                  f"tentando #{_pop_crs_idx + 1}", flush=True)
+            _pop_crs_idx += 1

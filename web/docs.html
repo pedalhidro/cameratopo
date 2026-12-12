@@ -214,8 +214,8 @@ existe responde 404.</p>
 (0.1 a 10, padrão 2) e <code>ptlKernel</code> é o diâmetro da vizinhança, em metros (30 a 3000, padrão 1000).</p>
 
 <p>Na camada <code>worldpop-grade</code>, <code>popCell</code> é o lado da célula, em quilômetros (inteiro
-de 1 a 50, padrão 5). A população da WorldPop 2025 é somada em células de área igual (EASE-Grid 2.0,
-EPSG:6933: cada célula tem exatamente <code>popCell</code>² km²) e a cor é a densidade em habitantes
+de 1 a 50, padrão 5). A população da WorldPop 2025 é somada em células de área igual (projeção cilíndrica
+equivalente, a da EASE-Grid 2.0: cada célula tem exatamente <code>popCell</code>² km²) e a cor é a densidade em habitantes
 por km², em escala <b>linear</b> de <code>popMin</code> (preto) a <code>popMax</code> (amarelo-claro),
 paleta inferno — inteiros, padrão 0 e 5000; abaixo de <code>popMin</code> fica a cor da base, acima de
 <code>popMax</code> a do topo. Células com menos de 0,1 hab/km² ficam transparentes. Em zoom afastado,
