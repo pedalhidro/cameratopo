@@ -47,9 +47,12 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   EQUADOR vira N·2^j km (mesma grade agregada; limiar igual em toda a grade =
   sem costura; sem isso 1 km em z3 = 25 M células/tile no EE) — por isso
   `layer_param_sig(…, z)` leva a célula EFETIVA (mapid/cache compartilhados
-  entre tamanhos que coincidem no zoom). `POP_MIN_CELL_PX` e a paleta/escala
-  log fixa andam JUNTO com o `popCellAt`/`POP_PALETTE` do index.html (controle
-  e legenda DENTRO da linha da camada no ⧉). Versão própria
+  entre tamanhos que coincidem no zoom). Cor LINEAR de `popMin` a `popMax`
+  (hab/km², inteiros, hash `pmn=`/`pmx=`; slider de 2 alças PRÓPRIO,
+  `wireDual` — dois `<input range>` sobrepostos deixam a alça de baixo
+  inalcançável quando encostam). `POP_MIN_CELL_PX`, a paleta e o padrão da
+  faixa andam JUNTO com `popCellAt`/`POP_PALETTE`/`DEFAULTS.popMin/Max` do
+  index.html (controles e legenda DENTRO da linha da camada no ⧉). Versão própria
   (`EE_LAYERS_VERSION`) — bumpe JUNTO com `EE_LAYER_VERSION` do index.html ao
   mudar qualquer expressão de camada. Paletas inline (gena/ee-palettes,
   MapBiomas col. 9 oficial) — o Code Editor resolve via require(), aqui é

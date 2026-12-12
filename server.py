@@ -251,12 +251,15 @@ def _resolve_params(dem):
     ptl_kernel = min(3000.0, max(30.0, ptl_kernel))
 
     # Grade populacional (camada /ee/worldpop-grade/): lado da célula em km,
-    # inteiro 1–50 (cada valor distinto = mapid e telhas novas).
+    # inteiro 1–50, e a faixa LINEAR de cor em hab/km² (inteiros; cada valor
+    # distinto = mapid e telhas novas).
     pop_cell = ee_source.pop_cell_km(_fnum("popCell") or ee_source.POP_CELL_KM)
+    pop_min, pop_max = ee_source.pop_scale(_fnum("popMin"), _fnum("popMax"))
 
     return dict(elev_min=elev_min, elev_max=elev_max, slope_max=slope_max,
                 gamma=gamma, cycles=cycles, max_read=max_read,
-                ptl_sd=ptl_sd, ptl_kernel=ptl_kernel, pop_cell=pop_cell)
+                ptl_sd=ptl_sd, ptl_kernel=ptl_kernel, pop_cell=pop_cell,
+                pop_min=pop_min, pop_max=pop_max)
 
 
 def _storage_src(dem, x, y, z):

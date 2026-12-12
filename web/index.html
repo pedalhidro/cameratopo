@@ -169,9 +169,19 @@
   .layer-row.has-sub .ly-name { flex-basis: 0; }
   .ly-sub { flex: 1 0 100%; padding: 2px 0 5px; font-size: 10.5px; color: var(--panel-muted); }
   .ly-sub[hidden] { display: none; }
-  .pop-cell-line { display: flex; align-items: center; gap: 6px; }
-  .layer-row .pop-cell-line input.pop-cell { flex: 1; min-width: 0; width: auto; margin: 0; accent-color: var(--accent); }
-  .pop-cell-val { flex: 0 0 auto; min-width: 42px; text-align: right; font-weight: 700; color: var(--panel-fg); }
+  .pop-line { display: flex; align-items: center; gap: 6px; }
+  .pop-lbl { flex: 0 0 auto; width: 3.6em; }
+  .layer-row .pop-line input.pop-cell { flex: 1; min-width: 0; width: auto; margin: 0; accent-color: var(--accent); }
+  .pop-val { flex: 0 0 auto; min-width: 5em; text-align: right; font-weight: 700; color: var(--panel-fg); white-space: nowrap; }
+  /* Slider de 2 alças (faixa de cor) — desenho próximo do range nativo */
+  .dual { position: relative; flex: 1; min-width: 0; height: 18px; margin: 0 7px; touch-action: pan-y; cursor: pointer; }
+  .dual-track { position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px;
+    border-radius: 2px; background: var(--seg-bg); box-shadow: inset 0 0 0 1px var(--field-line); }
+  .dual-fill { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--accent); }
+  .dual-thumb { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+    border-radius: 50%; background: var(--accent); border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+    box-sizing: border-box; }
+  .dual-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .pop-cell-eff { min-height: 0; font-size: 10px; }
   .pop-cell-eff:empty { display: none; }
   .pop-bar { height: 8px; margin-top: 5px; border-radius: 3px; }
@@ -624,7 +634,9 @@
     .layer-row .ly-name { font-size: 12px; }
     .ly-del { width: 32px; height: 34px; font-size: 16px; }
     .ly-sub { font-size: 11.5px; }
-    .layer-row .pop-cell-line input.pop-cell { height: 34px; }
+    .layer-row .pop-line input.pop-cell { height: 34px; }
+    .dual { height: 34px; margin: 0 12px; }
+    .dual-thumb { width: 24px; height: 24px; margin: -12px 0 0 -12px; }
     .pad3d button { height: 40px; font-size: 16px; }
     .draw-pop-del { width: 36px; height: 36px; }
     .seg button { padding: 8px 6px; }
@@ -896,15 +908,15 @@
 
       <h3>Densidade populacional em grade</h3>
       <p>Camada do painel ⧉: a população da WorldPop (2025) somada em células
-        quadriculadas de <b>1 a 50 km</b> de lado — o controle <i>célula</i>
-        aparece embaixo da camada quando ela está ligada. Cada célula tem
-        exatamente N² km² (grade de área igual, EASE-Grid 2.0), e a cor é a
-        densidade em hab/km² numa escala logarítmica fixa (1 a 100 mil): a mesma
-        cor quer dizer a mesma densidade em qualquer tamanho de célula. Com o
-        mapa afastado, células menores que ~2 pixels são mostradas juntas em
-        blocos de 2×2, 4×4… (a densidade do bloco, sem perder gente) — a linha
-        <i>neste zoom</i> avisa; aproxime para ver o tamanho escolhido. Células
-        sem ninguém ficam transparentes.</p>
+        quadriculadas de <b>1 a 50 km</b> de lado. Com a camada ligada, aparecem
+        embaixo dela o controle <i>célula</i> e o de <i>cores</i>: um slider de
+        duas alças com a densidade (hab/km²) da cor da base e a do topo — entre
+        elas a cor é <b>linear</b>; abaixo do mínimo fica a cor da base e acima do
+        máximo, a do topo (padrão 0 a 5 mil). Cada célula tem exatamente N² km²
+        (grade de área igual, EASE-Grid 2.0). Com o mapa afastado, células menores
+        que ~2 pixels são mostradas juntas em blocos de 2×2, 4×4… (a densidade do
+        bloco, sem perder gente) — a linha <i>neste zoom</i> avisa; aproxime para
+        ver o tamanho escolhido. Células sem ninguém ficam transparentes.</p>
 
       <h3>Coordenadas</h3>
       <p>Com mouse, a pílula ao lado do custo mostra a latitude, longitude do
@@ -973,6 +985,7 @@ const DEFAULTS = {
   ss: 512,    // superamostragem no zoom afastado (px lidos/lado). Ver Ajuda.
   ptlSd: 2.0, ptlKernel: 1000,   // PTL: ±desvios que saturam · diâmetro (m)
   popCell: 5,                     // grade populacional: lado da célula (km, 1–50)
+  popMin: 0, popMax: 5000,        // grade populacional: faixa LINEAR da cor (hab/km²)
   // Modo de visualização: "2d" (Leaflet) · "globe" (MapLibre na esfera, sem
   // terreno, de cima) · "3d" (MapLibre com terreno, plano OU em globo).
   mode: "globe",
@@ -1066,16 +1079,28 @@ const LAYER_BY_ID = Object.fromEntries(EE_LAYERS.map((l) => [l.id, l]));
 // ── Grade populacional (camada worldpop-grade) ───────────────────────────────
 // WorldPop 2025 somada em células de ÁREA IGUAL de N km (EASE-Grid 2.0, cada
 // célula = N² km²), N = P.popCell (1–50, inteiro; `popCell` na URL do tile,
-// `pc=` no hash). Cor = log10 da densidade numa escala FIXA (a mesma cor é a
-// mesma densidade em qualquer N) — ver _ly_worldpop_grade no ee_source.py.
+// `pc=` no hash). Cor = densidade em escala LINEAR de P.popMin a P.popMax
+// (hab/km², slider de 2 alças; `popMin`/`popMax` no tile, `pmn`/`pmx` no
+// hash) — ver _ly_worldpop_grade no ee_source.py.
 // Zoom afastado: célula < POP_MIN_CELL_PX px vira N·2^j km (a grade agregada,
 // custo limitado no EE). popCellAt espelha o pop_cell_at do servidor só pra
 // MOSTRAR a célula efetiva; quem decide é o servidor (pelo z do tile).
 const POP_MIN_CELL_PX = 2;   // = ee_source.POP_MIN_CELL_PX — mudar JUNTO
 const POP_STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50];   // slider (km)
-// = ee_source.INFERNO7 / POP_LOG_MIN..MAX (1 → 100 mil hab/km², log10)
+// = ee_source.INFERNO7, de popMin (base) a popMax (topo)
 const POP_PALETTE = ["#000004", "#320a5e", "#781c6d", "#bc3754", "#ed6925", "#fbb61a", "#fcffa4"];
-const POP_TICKS = ["1", "10", "100", "1k", "10k", "100k"];
+// Posições do slider de faixa (hab/km²): a COR é linear, mas as posições não —
+// série 1–1,5–2–3–5–7,5: passo fino no rural, e ainda alcança 100 mil.
+const POP_SCALE_STEPS = [0, 1, 2, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 500, 750,
+  1000, 1500, 2000, 3000, 5000, 7500, 10000, 15000, 20000, 30000, 50000, 75000, 100000];
+function popScale(lo, hi) {   // = ee_source.pop_scale: inteiros, 0 ≤ mín < máx ≤ 1e6
+  lo = Number.isFinite(lo) ? Math.round(Math.min(999999, Math.max(0, lo))) : DEFAULTS.popMin;
+  hi = Number.isFinite(hi) ? Math.round(Math.min(1e6, Math.max(0, hi))) : DEFAULTS.popMax;
+  return [lo, hi > lo ? hi : lo + 1];
+}
+const fmtPop = (n) => (n >= 1000
+  ? `${(n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}k`
+  : n.toLocaleString("pt-BR", { maximumFractionDigits: n >= 10 ? 0 : 1 }));
 function popCellKm(v) {
   const f = Number(v);
   return Number.isFinite(f) ? Math.round(Math.min(50, Math.max(1, f))) : DEFAULTS.popCell;
@@ -1179,6 +1204,7 @@ function readHash() {
   P.ptlSd = Math.min(10, Math.max(0.1, num("psd", P.ptlSd)));
   P.ptlKernel = Math.min(3000, Math.max(30, num("pk", P.ptlKernel)));
   P.popCell = popCellKm(num("pc", DEFAULTS.popCell));
+  [P.popMin, P.popMax] = popScale(num("pmn", DEFAULTS.popMin), num("pmx", DEFAULTS.popMax));
   // mode= explícito; link antigo (sem mode) com 3d=1 → 3D; link antigo SEM 3d
   // era 2D (e continua 2D). Só a visita sem hash nenhum cai no padrão (globo).
   const md = h.get("mode");
@@ -1251,6 +1277,8 @@ function commitHash() {
   q.set("ss", P.ss);
   q.set("psd", P.ptlSd); q.set("pk", P.ptlKernel);
   if (P.popCell !== DEFAULTS.popCell) q.set("pc", P.popCell);
+  if (P.popMin !== DEFAULTS.popMin) q.set("pmn", P.popMin);
+  if (P.popMax !== DEFAULTS.popMax) q.set("pmx", P.popMax);
   if (Math.abs(P.rot) > 0.05) q.set("rot", P.rot.toFixed(1));
   q.set("mode", P.mode);
   if (P.mode === "3d") { q.set("pitch", Math.round(P.pitch)); q.set("ex", P.ex); q.set("fov", Math.round(P.fov)); if (P.spd !== 1) q.set("spd", +P.spd.toFixed(2)); if (P.globe) q.set("globe", "1"); }
@@ -1834,6 +1862,8 @@ function eeLayerUrl(id) {
     q.set("ptlKernel", String(P.ptlKernel));
   } else if (dep === "pop") {
     q.set("popCell", String(P.popCell));
+    q.set("popMin", String(P.popMin));
+    q.set("popMax", String(P.popMax));
   }
   q.set("v", EE_LAYER_VERSION);
   return `/ee/${id}/{z}/{x}/{y}.png?${q.toString()}`;
@@ -1938,12 +1968,12 @@ function rebuildLayersPanel() {
     row.querySelector(".ly-del")?.addEventListener("click", () => removeCustomLayer(id));
     up.addEventListener("click", () => moveLayer(id, +1));
     down.addEventListener("click", () => moveLayer(id, -1));
-    row.querySelector("input[type=checkbox]").addEventListener("change", (e) => {
+    row.querySelector(":scope > input[type=checkbox]").addEventListener("change", (e) => {
       P.lyOn[id] = e.target.checked;
       syncEeLayers(); writeHash();
       syncPopSub();
     });
-    row.querySelector("input[type=range]:not(.pop-cell)").addEventListener("input", (e) => {
+    row.querySelector(":scope > input[type=range]").addEventListener("input", (e) => {
       const v = parseInt(e.target.value, 10);
       if (id === "relevo") {
         P.opacity = v; setReliefOpacity(v / 100);   // único controle de opacidade do relevo
@@ -1961,42 +1991,115 @@ function rebuildLayersPanel() {
 }
 // Controles da grade populacional, DENTRO da linha da camada no ⧉ (só aparecem
 // com ela ligada): tamanho da célula (slider em passos ~log, 1–50 km), a célula
-// efetiva neste zoom e a legenda da escala fixa.
+// efetiva neste zoom, a faixa de cor (slider de 2 alças) e a legenda.
 function popSubHtml() {
   const stops = POP_PALETTE.map((c, i) => `${c} ${((i / (POP_PALETTE.length - 1)) * 100).toFixed(1)}%`).join(", ");
-  const ticks = POP_TICKS.map((t, i) =>
-    `<span style="left:${(i / (POP_TICKS.length - 1)) * 100}%">${t}</span>`).join("");
   return '<div class="ly-sub" hidden>' +
-      '<div class="pop-cell-line">' +
-        '<span class="pop-cell-lbl">célula</span>' +
+      '<div class="pop-line">' +
+        '<span class="pop-lbl">célula</span>' +
         `<input type="range" class="pop-cell" min="0" max="${POP_STEPS.length - 1}" step="1" aria-label="Tamanho da célula da grade populacional (km)">` +
-        '<output class="pop-cell-val"></output>' +
+        '<output class="pop-val pop-cell-val"></output>' +
       "</div>" +
       '<div class="pop-cell-eff"></div>' +
+      '<div class="pop-line">' +
+        '<span class="pop-lbl">cores</span>' +
+        '<div class="dual" role="group" aria-label="Faixa de cor da densidade (hab/km²)">' +
+          '<div class="dual-track"><div class="dual-fill"></div></div>' +
+          '<div class="dual-thumb" role="slider" tabindex="0" aria-label="Densidade na cor da base (mínimo)"></div>' +
+          '<div class="dual-thumb" role="slider" tabindex="0" aria-label="Densidade na cor do topo (máximo)"></div>' +
+        "</div>" +
+        '<output class="pop-val pop-scale-val"></output>' +
+      "</div>" +
       `<div class="pop-bar" style="background:linear-gradient(to right, ${stops})"></div>` +
-      `<div class="pop-ticks">${ticks}</div>` +
-      '<div class="pop-cap">hab/km² (k = mil) · escala log</div>' +
+      '<div class="pop-ticks"><span></span><span style="left:50%"></span><span style="left:100%"></span></div>' +
+      '<div class="pop-cap">hab/km² (k = mil) · escala linear</div>' +
     "</div>";
 }
 const popStepIdx = (km) => POP_STEPS.reduce((b, v, i) =>
   (Math.abs(Math.log(v / km)) < Math.abs(Math.log(POP_STEPS[b] / km)) ? i : b), 0);
+// Posição mais próxima no slider de faixa (log1p: aceita 0). Valor fora dos
+// passos (link/URL à mão) fica exato em P até a alça ser movida.
+const popScaleIdx = (v) => POP_SCALE_STEPS.reduce((b, s, i) =>
+  (Math.abs(Math.log1p(s) - Math.log1p(v)) < Math.abs(Math.log1p(POP_SCALE_STEPS[b]) - Math.log1p(v)) ? i : b), 0);
+function popScaleIdxPair() {
+  const n = POP_SCALE_STEPS.length - 1;
+  let a = popScaleIdx(P.popMin), b = popScaleIdx(P.popMax);
+  if (b <= a) { b = Math.min(n, a + 1); a = b - 1; }
+  return [a, b];
+}
+// Debounce: cada célula/faixa = mapid novo no EE + telhas novas — o arrasto
+// só pede quando para (ou ao soltar).
 let popTimer = null;
+function popApply() { clearTimeout(popTimer); popTimer = null; syncEeLayers(); writeHash(); }
+function popSoon() { clearTimeout(popTimer); popTimer = setTimeout(popApply, 400); }
 function wirePopSub(row) {
   row.classList.add("has-sub");
   const r = row.querySelector(".pop-cell");
   r.value = popStepIdx(P.popCell);
-  // Debounce: cada tamanho = mapid novo no EE + telhas novas — o arrasto só
-  // pede quando para (ou ao soltar).
-  const apply = () => { clearTimeout(popTimer); popTimer = null; syncEeLayers(); writeHash(); };
-  r.addEventListener("input", () => {
-    P.popCell = POP_STEPS[+r.value];
+  r.addEventListener("input", () => { P.popCell = POP_STEPS[+r.value]; syncPopSub(); popSoon(); });
+  r.addEventListener("change", popApply);
+  wireDual(row.querySelector(".dual"), POP_SCALE_STEPS.length - 1, popScaleIdxPair, (a, b) => {
+    P.popMin = POP_SCALE_STEPS[a]; P.popMax = POP_SCALE_STEPS[b];
     syncPopSub();
-    clearTimeout(popTimer); popTimer = setTimeout(apply, 400);
+  }, popSoon, popApply);
+}
+// Slider de 2 alças (posições 0…n, mín < máx). Próprio, não 2 <input range>
+// sobrepostos: com as alças encostadas, a de cima captura o toque e a de baixo
+// fica inalcançável. Aqui o toque pega a alça MAIS PERTO; encostadas, decide
+// pelo sentido do arrasto. Teclado: ←→/↑↓ ±1, PgUp/PgDn ±5, Home/End.
+function wireDual(el, n, get, set, onMove, onDone) {
+  const thumbs = el.querySelectorAll(".dual-thumb");
+  const idxAt = (x) => { const r = el.getBoundingClientRect(); return Math.round(Math.min(1, Math.max(0, (x - r.left) / r.width)) * n); };
+  function move(k, i) {
+    let [a, b] = get();
+    i = Math.min(n, Math.max(0, i));
+    if (k === 0) a = Math.min(i, b - 1); else b = Math.max(i, a + 1);
+    set(a, b); onMove();
+  }
+  let drag = -1, pend = null;   // pend: alças encostadas, esperando o sentido
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button > 0) return;
+    const i = idxAt(e.clientX), [a, b] = get();
+    const da = Math.abs(i - a), db = Math.abs(i - b);
+    el.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    if (b - a <= 1 && Math.min(da, db) <= 1) { pend = e.clientX; drag = -1; thumbs[0].focus(); return; }
+    drag = da < db || (da === db && i < a) ? 0 : 1;
+    thumbs[drag].focus();
+    move(drag, i);
   });
-  r.addEventListener("change", apply);
+  el.addEventListener("pointermove", (e) => {
+    if (pend !== null) {
+      if (Math.abs(e.clientX - pend) < 3) return;
+      drag = e.clientX < pend ? 0 : 1; pend = null; thumbs[drag].focus();
+    }
+    if (drag >= 0) move(drag, idxAt(e.clientX));
+  });
+  const end = () => { if (drag >= 0 || pend !== null) { drag = -1; pend = null; onDone(); } };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+  thumbs.forEach((t, k) => t.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -5, PageUp: 5 }[e.key];
+    const cur = get()[k];
+    const to = e.key === "Home" ? 0 : e.key === "End" ? n : step !== undefined ? cur + step : null;
+    if (to === null) return;
+    e.preventDefault(); move(k, to);   // move → onMove (debounce): tecla segura não cunha mapid a cada passo
+  }));
+}
+function drawDual(el, n, [a, b], text) {
+  const pct = (i) => (i / n) * 100;
+  const [t0, t1] = el.querySelectorAll(".dual-thumb");
+  t0.style.left = `${pct(a)}%`; t1.style.left = `${pct(b)}%`;
+  const f = el.querySelector(".dual-fill");
+  f.style.left = `${pct(a)}%`; f.style.right = `${100 - pct(b)}%`;
+  [[t0, a, text[0]], [t1, b, text[1]]].forEach(([t, i, v]) => {
+    t.setAttribute("aria-valuemin", "0"); t.setAttribute("aria-valuemax", String(n));
+    t.setAttribute("aria-valuenow", String(i)); t.setAttribute("aria-valuetext", v);
+  });
 }
 map.on("zoomend", () => syncPopSub());   // a célula efetiva muda com o zoom
-// Mostra/oculta e atualiza os rótulos (valor, célula efetiva no zoom atual).
+// Mostra/oculta e atualiza os rótulos (valores, célula efetiva no zoom atual,
+// alças da faixa, legenda).
 function syncPopSub() {
   const row = document.querySelector('#layer-rows .layer-row.has-sub');
   if (!row) return;
@@ -2011,6 +2114,13 @@ function syncPopSub() {
   const eff = popCellAt(P.popCell, Math.max(0, zt));
   row.querySelector(".pop-cell-eff").textContent = eff !== P.popCell
     ? `neste zoom: ${fmtKm(eff)} (aproxime para ver ${fmtKm(P.popCell)})` : "";
+  const lo = fmtPop(P.popMin), hi = fmtPop(P.popMax);
+  drawDual(row.querySelector(".dual"), POP_SCALE_STEPS.length - 1, popScaleIdxPair(), [`${lo} hab/km²`, `${hi} hab/km²`]);
+  row.querySelector(".pop-scale-val").textContent = `${lo}–${hi}`;
+  const [t0, t1, t2] = row.querySelectorAll(".pop-ticks span");
+  t0.textContent = P.popMin > 0 ? `≤${lo}` : lo;
+  t1.textContent = fmtPop((P.popMin + P.popMax) / 2);
+  t2.textContent = `≥${hi}`;
 }
 function addCustomLayer(label, url, zmax) {
   const list = customLayers().map((l) => ({ label: l.label, url: l.xyz, zmax: l.zmax }));
@@ -2042,8 +2152,8 @@ function moveLayer(id, dir) {   // +1 = em direção ao topo
 function syncLayersPanelValues() {
   document.querySelectorAll("#layer-rows .layer-row").forEach((row) => {
     const id = row.dataset.id;
-    row.querySelector("input[type=checkbox]").checked = !!P.lyOn[id];
-    const r = row.querySelector("input[type=range]:not(.pop-cell)");
+    row.querySelector(":scope > input[type=checkbox]").checked = !!P.lyOn[id];
+    const r = row.querySelector(":scope > input[type=range]");
     if (document.activeElement !== r) r.value = layerOpacity(id);
   });
   syncPopSub();

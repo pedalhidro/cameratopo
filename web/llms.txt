@@ -41,9 +41,9 @@ Documentação completa, em HTML: https://cameratopo.pedalhidrografi.co/docs
   para obter a querystring da vista atual — serve em QGIS, OsmAnd, Leaflet…)
 - Camadas Earth Engine: `/ee/<id>/{z}/{x}/{y}.png` — ids: aridez-disc,
   aridez-cont, mapbiomas-2023, mapbiomas-1985, luzes, claro3g, eleicoes-cart,
-  eleicoes-terr, worldpop, worldpop-grade (`popCell=<km>`, 1–50: grade de
-  área igual, hab/km² em escala log), desmorro, elevacao, declive, declive-inv,
-  ptl, rios.
+  eleicoes-terr, worldpop, worldpop-grade (`popCell=<km>` 1–50: grade de
+  área igual; cor linear de `popMin` a `popMax` hab/km², padrão 0–5000),
+  desmorro, elevacao, declive, declive-inv, ptl, rios.
 - Percentis da vista: `/stats?bbox=oeste,sul,leste,norte&dem=fabdem|sp|ee`
 - Saúde: `/health`
 

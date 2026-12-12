@@ -361,15 +361,18 @@ def _ly_worldpop(p):
 # dentro de uma célula de 50 km em SP). Mar (WorldPop sem dado) entra como 0:
 # célula costeira = pessoas / área TOTAL da célula (convenção das grades
 # estatísticas). Célula < POP_MIN_DENS: transparente.
+#
+# Cor: escala LINEAR entre popMin e popMax (hab/km², escolhidos no slider da
+# UI; abaixo do mín = cor da base, acima do máx = cor do topo). Entram no
+# mapid (a expressão os embute) → inteiros, e a UI debounça o arrasto.
 POP_CELL_KM = 5            # padrão da UI
 POP_CELL_MIN_KM, POP_CELL_MAX_KM = 1, 50
 POP_MIN_CELL_PX = 2        # = POP_MIN_CELL_PX do index.html — mudar JUNTO
 POP_IN_PER_CELL = 16       # ~px de entrada por lado de célula (11–23; teto de custo)
 WORLDPOP_NATIVE_M = 3 / 3600 * 111319.49   # 3″ no equador (~92,8 m) — só escolhe k
 POP_MIN_DENS = 0.1         # hab/km² — abaixo disso a célula é transparente
-# Escala log10 FIXA (1 → 100 mil hab/km²): a mesma cor significa a mesma
-# densidade em qualquer tamanho de célula. Legenda: POP_PALETTE/POP_TICKS do index.html.
-POP_LOG_MIN, POP_LOG_MAX = 0.0, 5.0
+POP_SCALE_DEFAULT = (0, 5000)   # hab/km² — = DEFAULTS.popMin/popMax do index.html
+POP_SCALE_CAP = 1_000_000       # teto do popMax (nenhuma célula chega perto)
 INFERNO7 = ["000004", "320a5e", "781c6d", "bc3754", "ed6925", "fbb61a", "fcffa4"]
 _EQUATOR_M = 40075016.686  # circunferência do Web Mercator
 
@@ -384,6 +387,18 @@ def pop_cell_km(v):
     if not math.isfinite(f):
         return POP_CELL_KM
     return int(round(min(POP_CELL_MAX_KM, max(POP_CELL_MIN_KM, f))))
+
+
+def pop_scale(lo, hi):
+    """(popMin, popMax) inteiros em [0, POP_SCALE_CAP], máx > mín; None →
+    padrão. Floats já vêm finitos do _fnum do server."""
+    lo = POP_SCALE_DEFAULT[0] if lo is None else lo
+    hi = POP_SCALE_DEFAULT[1] if hi is None else hi
+    lo = int(round(min(POP_SCALE_CAP - 1, max(0.0, lo))))
+    hi = int(round(min(POP_SCALE_CAP, max(0.0, hi))))
+    if hi <= lo:
+        hi = lo + 1
+    return lo, hi
 
 
 def pop_cell_at(cell_km, z):
@@ -418,9 +433,8 @@ def _ly_worldpop_grade(p):
     cells = (dens.reduceResolution(reducer=ee.Reducer.mean(),
                                    maxPixels=4096, bestEffort=True)
              .reproject(grid))
-    return (cells.max(1e-6).log10()
-            .updateMask(cells.gte(POP_MIN_DENS))
-            .visualize(min=POP_LOG_MIN, max=POP_LOG_MAX, palette=INFERNO7))
+    return (cells.updateMask(cells.gte(POP_MIN_DENS))
+            .visualize(min=p["pop_min"], max=p["pop_max"], palette=INFERNO7))
 
 
 def _ly_desmorro(p):
@@ -505,9 +519,10 @@ def layer_param_sig(layer, p, z=None):
     if dep == "ptl":
         return f"psd={p['ptl_sd']:.2f}&pk={p['ptl_kernel']:.0f}"
     if dep == "pop":
+        scale = f"&pmn={p['pop_min']}&pmx={p['pop_max']}"
         if z is None:
-            return f"pc={p['pop_cell']}"
-        return f"pcm={pop_cell_at(p['pop_cell'], z):.0f}"
+            return f"pc={p['pop_cell']}" + scale
+        return f"pcm={pop_cell_at(p['pop_cell'], z):.0f}" + scale
     return ""
 
 
