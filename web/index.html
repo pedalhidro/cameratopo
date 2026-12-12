@@ -182,6 +182,8 @@
     border-radius: 50%; background: var(--accent); border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
     box-sizing: border-box; }
   .dual-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .pop-line .seg { flex: 1; min-width: 0; margin: 2px 0 3px; }
+  .pop-line .seg button { padding: 3px 6px; font-size: 10.5px; }
   .pop-cell-eff { min-height: 0; font-size: 10px; }
   .pop-cell-eff:empty { display: none; }
   .pop-bar { height: 8px; margin-top: 5px; border-radius: 3px; }
@@ -635,6 +637,7 @@
     .ly-del { width: 32px; height: 34px; font-size: 16px; }
     .ly-sub { font-size: 11.5px; }
     .layer-row .pop-line input.pop-cell { height: 34px; }
+    .pop-line .seg button { min-height: 36px; padding: 6px; font-size: 11.5px; }
     .dual { height: 34px; margin: 0 12px; }
     .dual-thumb { width: 24px; height: 24px; margin: -12px 0 0 -12px; }
     .pad3d button { height: 40px; font-size: 16px; }
@@ -917,6 +920,13 @@
         que ~2 pixels são mostradas juntas em blocos de 2×2, 4×4… (a densidade do
         bloco, sem perder gente) — a linha <i>neste zoom</i> avisa; aproxime para
         ver o tamanho escolhido. Células sem ninguém ficam transparentes.</p>
+      <p>Em <i>forma</i>, <b>⬡ hexágonos</b> troca os quadrados por hexágonos de
+        mesma área (o tamanho aparece em km²: 5 km → 25 km²) — vizinhos todos à
+        mesma distância, sem o efeito “xadrez”. Afastado, hexágonos menores que
+        ~4 pixels são trocados por maiores (4×, 16×… a área), calculados do dado
+        original: os grandes não são a junção exata dos pequenos. Longe dos
+        trópicos, quadrados e hexágonos aparecem esticados na vertical (preço da
+        área igual).</p>
 
       <h3>Coordenadas</h3>
       <p>Com mouse, a pílula ao lado do custo mostra a latitude, longitude do
@@ -985,6 +995,7 @@ const DEFAULTS = {
   ss: 512,    // superamostragem no zoom afastado (px lidos/lado). Ver Ajuda.
   ptlSd: 2.0, ptlKernel: 1000,   // PTL: ±desvios que saturam · diâmetro (m)
   popCell: 5,                     // grade populacional: lado da célula (km, 1–50)
+  popShape: "sq",                 // grade populacional: "sq" quadrados | "hex" hexágonos
   popMin: 0, popMax: 5000,        // grade populacional: faixa LINEAR da cor (hab/km²)
   // Modo de visualização: "2d" (Leaflet) · "globe" (MapLibre na esfera, sem
   // terreno, de cima) · "3d" (MapLibre com terreno, plano OU em globo).
@@ -1081,11 +1092,14 @@ const LAYER_BY_ID = Object.fromEntries(EE_LAYERS.map((l) => [l.id, l]));
 // célula = N² km²), N = P.popCell (1–50, inteiro; `popCell` na URL do tile,
 // `pc=` no hash). Cor = densidade em escala LINEAR de P.popMin a P.popMax
 // (hab/km², slider de 2 alças; `popMin`/`popMax` no tile, `pmn`/`pmx` no
-// hash) — ver _ly_worldpop_grade no ee_source.py.
-// Zoom afastado: célula < POP_MIN_CELL_PX px vira N·2^j km (a grade agregada,
-// custo limitado no EE). popCellAt espelha o pop_cell_at do servidor só pra
+// hash) — ver _ly_worldpop_grade no ee_source.py. Forma P.popShape: "sq" ou
+// "hex" (hexágono de MESMA área N² km²; `popShape=hex` no tile, `pf=hex` no
+// hash).
+// Zoom afastado: célula < POP_MIN_CELL_PX px (hexágono: < POP_MIN_HEX_PX) vira
+// N·2^j km (custo limitado no EE). popCellAt espelha o pop_cell_at do servidor só pra
 // MOSTRAR a célula efetiva; quem decide é o servidor (pelo z do tile).
 const POP_MIN_CELL_PX = 2;   // = ee_source.POP_MIN_CELL_PX — mudar JUNTO
+const POP_MIN_HEX_PX = 4;    // = ee_source.POP_MIN_HEX_PX — mudar JUNTO
 const POP_STEPS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30, 40, 50];   // slider (km)
 // = ee_source.INFERNO7, de popMin (base) a popMax (topo)
 const POP_PALETTE = ["#000004", "#320a5e", "#781c6d", "#bc3754", "#ed6925", "#fbb61a", "#fcffa4"];
@@ -1105,13 +1119,17 @@ function popCellKm(v) {
   const f = Number(v);
   return Number.isFinite(f) ? Math.round(Math.min(50, Math.max(1, f))) : DEFAULTS.popCell;
 }
-function popCellAt(km, z) {
+function popCellAt(km, z, shape = P.popShape) {
   const px = 40075016.686 / (256 * 2 ** z);
+  const minPx = shape === "hex" ? POP_MIN_HEX_PX : POP_MIN_CELL_PX;
   let c = km * 1000;
-  while (c < POP_MIN_CELL_PX * px) c *= 2;
+  while (c < minPx * px) c *= 2;
   return c / 1000;
 }
 const fmtKm = (km) => `${km.toLocaleString("pt-BR")} km`;
+// Tamanho da célula como o usuário entende: quadrado = lado; hexágono = área
+// (o "N km" do hexágono é o lado do quadrado de mesma área — não diz nada).
+const fmtCell = (km) => (P.popShape === "hex" ? `${(km * km).toLocaleString("pt-BR")} km²` : fmtKm(km));
 
 // ── Camadas XYZ PERSONALIZADAS (painel ⧉ → "＋ camada XYZ") ──────────────────
 // Entram no catálogo como as `xyz` fixas (custom: true). Moram no HASH (`xyz=`:
@@ -1204,6 +1222,7 @@ function readHash() {
   P.ptlSd = Math.min(10, Math.max(0.1, num("psd", P.ptlSd)));
   P.ptlKernel = Math.min(3000, Math.max(30, num("pk", P.ptlKernel)));
   P.popCell = popCellKm(num("pc", DEFAULTS.popCell));
+  P.popShape = h.get("pf") === "hex" ? "hex" : "sq";
   [P.popMin, P.popMax] = popScale(num("pmn", DEFAULTS.popMin), num("pmx", DEFAULTS.popMax));
   // mode= explícito; link antigo (sem mode) com 3d=1 → 3D; link antigo SEM 3d
   // era 2D (e continua 2D). Só a visita sem hash nenhum cai no padrão (globo).
@@ -1277,6 +1296,7 @@ function commitHash() {
   q.set("ss", P.ss);
   q.set("psd", P.ptlSd); q.set("pk", P.ptlKernel);
   if (P.popCell !== DEFAULTS.popCell) q.set("pc", P.popCell);
+  if (P.popShape !== DEFAULTS.popShape) q.set("pf", P.popShape);
   if (P.popMin !== DEFAULTS.popMin) q.set("pmn", P.popMin);
   if (P.popMax !== DEFAULTS.popMax) q.set("pmx", P.popMax);
   if (Math.abs(P.rot) > 0.05) q.set("rot", P.rot.toFixed(1));
@@ -1862,6 +1882,7 @@ function eeLayerUrl(id) {
     q.set("ptlKernel", String(P.ptlKernel));
   } else if (dep === "pop") {
     q.set("popCell", String(P.popCell));
+    if (P.popShape === "hex") q.set("popShape", "hex");
     q.set("popMin", String(P.popMin));
     q.set("popMax", String(P.popMax));
   }
@@ -1990,11 +2011,19 @@ function rebuildLayersPanel() {
   syncPopSub();
 }
 // Controles da grade populacional, DENTRO da linha da camada no ⧉ (só aparecem
-// com ela ligada): tamanho da célula (slider em passos ~log, 1–50 km), a célula
-// efetiva neste zoom, a faixa de cor (slider de 2 alças) e a legenda.
+// com ela ligada): forma (quadrados | hexágonos), tamanho da célula (slider em
+// passos ~log, 1–50 km), a célula efetiva neste zoom, a faixa de cor (slider de
+// 2 alças) e a legenda.
 function popSubHtml() {
   const stops = POP_PALETTE.map((c, i) => `${c} ${((i / (POP_PALETTE.length - 1)) * 100).toFixed(1)}%`).join(", ");
   return '<div class="ly-sub" hidden>' +
+      '<div class="pop-line">' +
+        '<span class="pop-lbl">forma</span>' +
+        '<div class="seg pop-shape" role="group" aria-label="Forma das células da grade populacional">' +
+          '<button type="button" data-shape="sq" aria-pressed="false">▦ quadrados</button>' +
+          '<button type="button" data-shape="hex" aria-pressed="false">⬡ hexágonos</button>' +
+        "</div>" +
+      "</div>" +
       '<div class="pop-line">' +
         '<span class="pop-lbl">célula</span>' +
         `<input type="range" class="pop-cell" min="0" max="${POP_STEPS.length - 1}" step="1" aria-label="Tamanho da célula da grade populacional (km)">` +
@@ -2038,6 +2067,11 @@ function wirePopSub(row) {
   r.value = popStepIdx(P.popCell);
   r.addEventListener("input", () => { P.popCell = POP_STEPS[+r.value]; syncPopSub(); popSoon(); });
   r.addEventListener("change", popApply);
+  row.querySelectorAll(".pop-shape button").forEach((b) => b.addEventListener("click", () => {
+    if (P.popShape === b.dataset.shape) return;
+    P.popShape = b.dataset.shape;
+    syncPopSub(); popApply();
+  }));
   wireDual(row.querySelector(".dual"), POP_SCALE_STEPS.length - 1, popScaleIdxPair, (a, b) => {
     P.popMin = POP_SCALE_STEPS[a]; P.popMax = POP_SCALE_STEPS[b];
     syncPopSub();
@@ -2108,12 +2142,14 @@ function syncPopSub() {
   if (sub.hidden) return;
   const r = row.querySelector(".pop-cell");
   if (document.activeElement !== r) r.value = popStepIdx(P.popCell);
-  row.querySelector(".pop-cell-val").textContent = fmtKm(P.popCell);
+  row.querySelectorAll(".pop-shape button").forEach((b) =>
+    b.setAttribute("aria-pressed", String(b.dataset.shape === P.popShape)));
+  row.querySelector(".pop-cell-val").textContent = fmtCell(P.popCell);
   // zoom dos tiles: o do Leaflet (no globo/3D ele acompanha a câmera — ≈)
   const zt = Math.min(Math.round(map.getZoom()), LAYER_BY_ID[row.dataset.id].zmax || 16);
   const eff = popCellAt(P.popCell, Math.max(0, zt));
   row.querySelector(".pop-cell-eff").textContent = eff !== P.popCell
-    ? `neste zoom: ${fmtKm(eff)} (aproxime para ver ${fmtKm(P.popCell)})` : "";
+    ? `neste zoom: ${fmtCell(eff)} (aproxime para ver ${fmtCell(P.popCell)})` : "";
   const lo = fmtPop(P.popMin), hi = fmtPop(P.popMax);
   drawDual(row.querySelector(".dual"), POP_SCALE_STEPS.length - 1, popScaleIdxPair(), [`${lo} hab/km²`, `${hi} hab/km²`]);
   row.querySelector(".pop-scale-val").textContent = `${lo}–${hi}`;

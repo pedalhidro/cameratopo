@@ -366,6 +366,29 @@ def _ly_worldpop(p):
 # célula costeira = pessoas / área TOTAL da célula (convenção das grades
 # estatísticas). Célula < POP_MIN_DENS: transparente.
 #
+# HEXÁGONOS (popShape=hex): mesma grade de área igual, hexágono de N² km²
+# (a MESMA área do quadrado de N km → as duas formas comparáveis), em pé
+# (pointy-top: fileiras ao longo dos paralelos), origem em (0, 0) da CEA. O EE
+# não tem grade hexagonal: cada px de uma grade de TRABALHO (CEA, ~1 px de
+# tela) ganha o rótulo do seu hexágono por aritmética (coordenadas axiais +
+# arredondamento cúbico, `_pop_hex_label`) e `reduceConnectedComponents(mean)`
+# dá a média por hexágono. Rótulo no px de trabalho = borda NÍTIDA na tela (a
+# borda é desenhada no px que se vê, não numa grade de entrada mais grossa).
+#  - Px de trabalho w = px do tile no EQUADOR × cos 30° (= 1 px de tela na
+#    horizontal em qualquer latitude; na vertical ≤ 1 px até ±30°, 3 px a 60°
+#    — a CEA estica N-S longe do paralelo padrão, como os quadrados), nunca
+#    menor que célula/POP_HEX_MAX_N: aproximando além disso, o px de trabalho
+#    para de encolher (teto de custo e do maxSize). Daí o mapid depende do
+#    zoom (`pw=` na chave) até esse teto — depois é compartilhado.
+#  - Entrada: nível da pirâmide com px ≤ w (média de área via reduceResolution
+#    por px de trabalho); w menor que o nativo → o próprio nativo (nearest).
+#  - Média SEM peso de área dos px de trabalho do hexágono: px da CEA têm
+#    área IGUAL por construção — é exata como a dos quadrados.
+#  - Zoom afastado: o mesmo esquema dos quadrados (N·2^j km), com limiar
+#    POP_MIN_HEX_PX (hexágono com menos px não tem forma). Hexágonos NÃO se
+#    aninham: o de 2N não é a união de 4 de N — cada nível sai do dado cru
+#    (densidade certa, só não coincide com as bordas do nível de cima).
+#
 # Cor: escala LINEAR entre popMin e popMax (hab/km², escolhidos no slider da
 # UI; abaixo do mín = cor da base, acima do máx = cor do topo). Entram no
 # mapid (a expressão os embute) → inteiros, e a UI debounça o arrasto.
@@ -377,6 +400,10 @@ WORLDPOP_NATIVE_M = 3 / 3600 * 111319.49   # 3″ no equador (~92,8 m) — só e
 POP_MIN_DENS = 0.1         # hab/km² — abaixo disso a célula é transparente
 POP_SCALE_DEFAULT = (0, 5000)   # hab/km² — = DEFAULTS.popMin/popMax do index.html
 POP_SCALE_CAP = 1_000_000       # teto do popMax (nenhuma célula chega perto)
+POP_MIN_HEX_PX = 4         # = POP_MIN_HEX_PX do index.html — mudar JUNTO
+POP_HEX_MAX_N = 128        # px de trabalho por lado (equivalente) de célula, no máx.
+_HEX_R = math.sqrt(2 / (3 * math.sqrt(3)))   # raio (= lado) do hexágono de área 1
+_COS30 = math.cos(math.radians(30))
 INFERNO7 = ["000004", "320a5e", "781c6d", "bc3754", "ed6925", "fbb61a", "fcffa4"]
 _EQUATOR_M = 40075016.686  # circunferência do Web Mercator
 
@@ -428,14 +455,61 @@ def pop_scale(lo, hi):
     return lo, hi
 
 
-def pop_cell_at(cell_km, z):
-    """Célula EFETIVA (m) no zoom z: N·2^j km, menor j com a célula ≥
-    POP_MIN_CELL_PX px de um tile de 256 px no equador."""
+def pop_shape(v):
+    """Forma da célula: "hex" ou "sq" (padrão; qualquer outra coisa)."""
+    return "hex" if v == "hex" else "sq"
+
+
+def pop_cell_at(cell_km, z, shape="sq"):
+    """Célula EFETIVA (m) no zoom z: N·2^j km, menor j com a célula (lado do
+    quadrado de mesma área, no hexágono) ≥ POP_MIN_CELL_PX (POP_MIN_HEX_PX)
+    px de um tile de 256 px no equador."""
     px_m = _EQUATOR_M / (256 * 2 ** z)
+    min_px = POP_MIN_HEX_PX if shape == "hex" else POP_MIN_CELL_PX
     c = cell_km * 1000
-    while c < POP_MIN_CELL_PX * px_m:
+    while c < min_px * px_m:
         c *= 2
     return c
+
+
+def pop_hex_work_m(cell_m, z):
+    """Px da grade de TRABALHO dos hexágonos (m da CEA) no zoom z."""
+    return max(_EQUATOR_M / (256 * 2 ** z) * _COS30, cell_m / POP_HEX_MAX_N)
+
+
+def _pop_density(col, native, k):
+    """hab/km² no nível k da PIRÂMIDE do asset (px nativo × 2^k, valor = MÉDIA
+    das contagens por px nativo): × 4^k px nativos = pessoas no px de
+    entrada; ÷ área dele (km²) = densidade. Mar (sem dado) = 0."""
+    import ee
+    in_proj = (native if k == 0
+               else native.atScale(native.nominalScale().multiply(2 ** k)))
+    return (col.mosaic().unmask(0)
+            .multiply(4 ** k)
+            .divide(ee.Image.pixelArea().divide(1e6))
+            .setDefaultProjection(in_proj))
+
+
+def _pop_hex_label(crs, r_m):
+    """Rótulo inteiro do hexágono (em pé, raio r_m, origem 0,0) de cada px,
+    pelas coordenadas em METROS da CEA: axiais (q, r) → arredondamento cúbico
+    (o eixo de maior erro é refeito pelos outros dois). Único: |q| ≲ 20 mil
+    e |r| ≲ 8 mil mesmo em 1 km → q + 65536·r cabe em int32."""
+    import ee
+    xy = ee.Image.pixelCoordinates(ee.Projection(crs))
+    x, y = xy.select(0), xy.select(1)
+    q = x.multiply(math.sqrt(3) / 3 / r_m).subtract(y.multiply(1 / 3 / r_m))
+    r = y.multiply(2 / 3 / r_m)
+    c = q.add(r).multiply(-1)
+    rq, rr, rc = q.round(), r.round(), c.round()
+    dq = rq.subtract(q).abs()
+    dr = rr.subtract(r).abs()
+    dc = rc.subtract(c).abs()
+    fix_q = dq.gt(dr).And(dq.gt(dc))
+    fix_r = fix_q.Not().And(dr.gt(dc))
+    hq = rq.where(fix_q, rr.add(rc).multiply(-1))
+    hr = rr.where(fix_r, rq.add(rc).multiply(-1))
+    return hr.multiply(65536).add(hq).int().rename("h")
 
 
 def _ly_worldpop_grade(p):
@@ -443,25 +517,46 @@ def _ly_worldpop_grade(p):
     cell = float(p["pop_cell_m"])                 # efetiva (fetch_layer_tile)
     col = _worldpop_2025()
     native = col.first().projection()             # 3″
-    # Entrada = nível k da PIRÂMIDE do asset (px nativo × 2^k, valor = MÉDIA das
-    # contagens por px nativo), k com ~16 px por lado de célula. Escala EXATA
-    # de um nível: amostrar a pirâmide em escala intermediária (nearest) pularia
-    # px — densa num quarteirão e ausente no vizinho. k = 0 → o próprio nativo.
-    k = max(0, round(math.log2(cell / POP_IN_PER_CELL / WORLDPOP_NATIVE_M)))
-    in_proj = (native if k == 0
-               else native.atScale(native.nominalScale().multiply(2 ** k)))
-    # contagem média por px nativo × 4^k px nativos = pessoas no px de entrada;
-    # ÷ área dele (km²) = hab/km².
-    dens = (col.mosaic().unmask(0)
-            .multiply(4 ** k)
-            .divide(ee.Image.pixelArea().divide(1e6))
-            .setDefaultProjection(in_proj))
-    grid = ee.Projection(POP_GRID_CRS[_pop_crs_idx], [cell, 0, 0, 0, -cell, 0])
-    cells = (dens.reduceResolution(reducer=ee.Reducer.mean(),
+    if p.get("pop_shape") == "hex":
+        cells = _pop_hexagons(col, native, cell, float(p["pop_work_m"]))
+    else:
+        # Entrada = nível k da pirâmide com ~16 px por lado de célula. Escala
+        # EXATA de um nível: amostrar a pirâmide em escala intermediária
+        # (nearest) pularia px — densa num quarteirão e ausente no vizinho.
+        k = max(0, round(math.log2(cell / POP_IN_PER_CELL / WORLDPOP_NATIVE_M)))
+        grid = ee.Projection(POP_GRID_CRS[_pop_crs_idx], [cell, 0, 0, 0, -cell, 0])
+        cells = (_pop_density(col, native, k)
+                 .reduceResolution(reducer=ee.Reducer.mean(),
                                    maxPixels=4096, bestEffort=True)
-             .reproject(grid))
+                 .reproject(grid))
     return (cells.updateMask(cells.gte(POP_MIN_DENS))
             .visualize(min=p["pop_min"], max=p["pop_max"], palette=INFERNO7))
+
+
+def _pop_hexagons(col, native, cell, w):
+    """Densidade média por hexágono de área cell² (m), na grade de trabalho
+    de px w (ver o bloco HEXÁGONOS acima)."""
+    import ee
+    crs = POP_GRID_CRS[_pop_crs_idx]
+    work = ee.Projection(crs, [w, 0, 0, 0, -w, 0])
+    # px de entrada ≤ px de trabalho também na vertical do equador (onde a CEA
+    # de 30° encolhe o px N-S para w·cos 30°)
+    ratio = w * _COS30 / WORLDPOP_NATIVE_M
+    if ratio >= 1:
+        k = int(math.floor(math.log2(ratio)))
+        dens = (_pop_density(col, native, k)
+                .reduceResolution(reducer=ee.Reducer.mean(),
+                                  maxPixels=256, bestEffort=True)
+                .reproject(work))
+    else:
+        dens = _pop_density(col, native, 0).reproject(work)
+    r_m = cell * _HEX_R
+    # Hexágono MAIOR que maxSize (px de trabalho, em qualquer eixo) sai
+    # mascarado: altura = 2r (a largura, √3·r, é menor).
+    max_size = int(math.ceil(2 * r_m / w)) + 4
+    stack = dens.rename("d").addBands(_pop_hex_label(crs, r_m).reproject(work))
+    return (stack.reduceConnectedComponents(ee.Reducer.mean(), "h", max_size)
+            .reproject(work))
 
 
 def _ly_desmorro(p):
@@ -546,10 +641,16 @@ def layer_param_sig(layer, p, z=None):
     if dep == "ptl":
         return f"psd={p['ptl_sd']:.2f}&pk={p['ptl_kernel']:.0f}"
     if dep == "pop":
+        shape = p.get("pop_shape", "sq")
         scale = f"&pmn={p['pop_min']}&pmx={p['pop_max']}"
+        if shape == "hex":
+            scale = "&ps=hex" + scale
         if z is None:
             return f"pc={p['pop_cell']}" + scale
-        return f"pcm={pop_cell_at(p['pop_cell'], z):.0f}" + scale
+        cell = pop_cell_at(p["pop_cell"], z, shape)
+        if shape == "hex":   # grade de trabalho = f(zoom) até o teto
+            scale = f"&pw={pop_hex_work_m(cell, z):.2f}" + scale
+        return f"pcm={cell:.0f}" + scale
     return ""
 
 
@@ -557,7 +658,8 @@ def fetch_layer_tile(layer, z, x, y, p):
     """PNG de uma camada do registry (bytes), ou levanta (→ transparente)."""
     _ensure_init()
     if LAYERS[layer][1] == "pop":
-        p = dict(p, pop_cell_m=pop_cell_at(p["pop_cell"], z))
+        cell = pop_cell_at(p["pop_cell"], z, p.get("pop_shape", "sq"))
+        p = dict(p, pop_cell_m=cell, pop_work_m=pop_hex_work_m(cell, z))
     key = f"ly/{layer}/v{EE_LAYERS_VERSION}?{layer_param_sig(layer, p, z)}"
     now = time.monotonic()
 

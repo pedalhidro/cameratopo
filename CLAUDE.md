@@ -52,8 +52,16 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   entre tamanhos que coincidem no zoom). Cor LINEAR de `popMin` a `popMax`
   (hab/km², inteiros, hash `pmn=`/`pmx=`; slider de 2 alças PRÓPRIO,
   `wireDual` — dois `<input range>` sobrepostos deixam a alça de baixo
-  inalcançável quando encostam). `POP_MIN_CELL_PX`, a paleta e o padrão da
-  faixa andam JUNTO com `popCellAt`/`POP_PALETTE`/`DEFAULTS.popMin/Max` do
+  inalcançável quando encostam). **Hexágonos** (`popShape=hex`, hash `pf=`):
+  hexágono de MESMA área N² km² na mesma CEA; o EE não tem grade hexagonal →
+  rótulo inteiro por px via aritmética (axial + arredondamento cúbico,
+  `_pop_hex_label`) numa grade de TRABALHO de ~1 px de tela (px do tile no
+  equador × cos 30°, teto célula/`POP_HEX_MAX_N`) e
+  `reduceConnectedComponents(mean)` — `maxSize` ≥ altura do hexágono em px de
+  trabalho, senão o EE MASCARA o objeto. A grade de trabalho depende do zoom →
+  `pw=` na chave. Limiar de zoom afastado próprio (`POP_MIN_HEX_PX`, 4). Mude
+  `POP_MIN_CELL_PX`/`POP_MIN_HEX_PX`, a paleta e o padrão da
+  faixa JUNTO com `popCellAt`/`POP_PALETTE`/`DEFAULTS.popMin/Max` do
   index.html (controles e legenda DENTRO da linha da camada no ⧉). Versão própria
   (`EE_LAYERS_VERSION`) — bumpe JUNTO com `EE_LAYER_VERSION` do index.html ao
   mudar qualquer expressão de camada. Paletas inline (gena/ee-palettes,

@@ -199,7 +199,7 @@ existe responde 404.</p>
 <tr><td><code>eleicoes-cart</code></td><td>Eleições 2022, cartograma</td><td></td></tr>
 <tr><td><code>eleicoes-terr</code></td><td>Eleições 2022, território</td><td></td></tr>
 <tr><td><code>worldpop</code></td><td>Densidade populacional (WorldPop)</td><td></td></tr>
-<tr><td><code>worldpop-grade</code></td><td>Densidade populacional em grade (WorldPop)</td><td><code>popCell</code>, <code>popMin</code>, <code>popMax</code></td></tr>
+<tr><td><code>worldpop-grade</code></td><td>Densidade populacional em grade (WorldPop)</td><td><code>popCell</code>, <code>popShape</code>, <code>popMin</code>, <code>popMax</code></td></tr>
 <tr><td><code>desmorro</code></td><td>Detector de desmorrodouros</td><td></td></tr>
 <tr><td><code>elevacao</code></td><td>Elevação (FABDEM)</td><td><code>elevMin</code>, <code>elevMax</code>, <code>cycles</code></td></tr>
 <tr><td><code>declive</code></td><td>Declive, branco no escuro</td><td><code>slopeMax</code>, <code>slopeGamma</code></td></tr>
@@ -223,6 +223,11 @@ quando a célula teria menos de 2 pixels da telha no equador, cada telha mostra 
 blocos de 2×2, 4×4… células — a densidade do bloco, não uma amostra. Exemplo, células de 10 km com a cor
 saturando em 2000 hab/km²:</p>
 <pre><code>https://cameratopo.pedalhidrografi.co/ee/worldpop-grade/{z}/{x}/{y}.png?popCell=10&amp;popMin=0&amp;popMax=2000</code></pre>
+<p><code>popShape=hex</code> troca os quadrados por <b>hexágonos</b> de mesma área (<code>popCell</code>² km²,
+em pé, na mesma projeção de área igual); omitido ou <code>sq</code> = quadrados. Os hexágonos são desenhados
+com borda nítida em qualquer zoom; em zoom afastado o limiar é de 4 pixels (não 2) e os maiores não são a
+união exata dos menores (hexágonos não se aninham) — cada tamanho sai do dado original:</p>
+<pre><code>https://cameratopo.pedalhidrografi.co/ee/worldpop-grade/{z}/{x}/{y}.png?popCell=5&amp;popShape=hex&amp;popMin=0&amp;popMax=5000</code></pre>
 
 <h2 id="stats">Percentis de uma área: <code>/stats</code></h2>
 

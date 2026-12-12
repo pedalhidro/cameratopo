@@ -42,7 +42,8 @@ Documentação completa, em HTML: https://cameratopo.pedalhidrografi.co/docs
 - Camadas Earth Engine: `/ee/<id>/{z}/{x}/{y}.png` — ids: aridez-disc,
   aridez-cont, mapbiomas-2023, mapbiomas-1985, luzes, claro3g, eleicoes-cart,
   eleicoes-terr, worldpop, worldpop-grade (`popCell=<km>` 1–50: grade de
-  área igual; cor linear de `popMin` a `popMax` hab/km², padrão 0–5000),
+  área igual; `popShape=hex` = hexágonos de mesma área; cor linear de
+  `popMin` a `popMax` hab/km², padrão 0–5000),
   desmorro, elevacao, declive, declive-inv, ptl, rios.
 - Percentis da vista: `/stats?bbox=oeste,sul,leste,norte&dem=fabdem|sp|ee`
 - Saúde: `/health`
