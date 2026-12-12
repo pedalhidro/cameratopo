@@ -318,16 +318,109 @@ def _ly_eleicoes_terr(p):
     return img.visualize()
 
 
+def _worldpop_2025():
+    import ee
+    return (ee.ImageCollection("projects/sat-io/open-datasets/WORLDPOP/pop")
+            .filter(ee.Filter.stringContains("system:index", "_POP_2025_"))
+            .select([0], ["population"]))
+
+
 def _ly_worldpop(p):
     import ee
-    col = (ee.ImageCollection("projects/sat-io/open-datasets/WORLDPOP/pop")
-           .filter(ee.Filter.stringContains("system:index", "_POP_2025_")))
-    img = (col.select([0], ["population"]).mosaic().unmask(0)
+    col = _worldpop_2025()
+    img = (col.mosaic().unmask(0)
            .reduceNeighborhood(
                reducer=ee.Reducer.mean(),
                kernel=ee.Kernel.gaussian(3000, 1000, "meters", True),
                skipMasked=False))
     return img.visualize(min=0, max=200, gamma=2.0)
+
+
+# ── Densidade populacional EM GRADE (camada worldpop-grade) ──────────────────
+# WorldPop 2025 (pessoas por pixel de 3″) agregado em células de N km
+# (`popCell`, 1–50) de uma grade de ÁREA IGUAL: EASE-Grid 2.0 global
+# (EPSG:6933, cilíndrica equivalente) com transform explícito em metros da
+# projeção — toda célula tem EXATAMENTE N² km² (o atScale mediria o "metro" no
+# equador, onde x e y da EASE não são metros de chão). Cilíndrica = células
+# alinhadas a lat/lon, retângulos no mapa (quadradas em ±30°; em SP, 1,12:1).
+# Origem 0 → células de N·2^j km aninham EXATAMENTE nas de N km.
+#
+# Custo limitado em qualquer zoom (endpoint público):
+#  - Cada célula lê ~16×16 px de entrada: a WorldPop é lida no nível da
+#    pirâmide do asset (MÉDIA das contagens por px nativo) mais perto de N/16,
+#    nunca mais fino que o nativo. 50 km direto dos 3″ seriam ~300 mil px por
+#    célula.
+#  - Zoom afastado: célula < POP_MIN_CELL_PX px do tile (no equador) vira
+#    N·2^j km — a mesma grade agregada, não reamostrada (densidade da célula
+#    maior = média exata das 4^j menores). Sem isso, 1 km em z3 = 25 milhões de
+#    células por tile. O limiar é o MESMO em toda a grade num dado zoom
+#    (equador, não a latitude do tile) → sem costura. A UI espelha a regra
+#    (popCellAt do index.html) pra mostrar a célula efetiva.
+# Densidade = média ponderada por área das densidades dos px de entrada =
+# população da célula / área da célula (a área do px varia com cos φ — ~0,3%
+# dentro de uma célula de 50 km em SP). Mar (WorldPop sem dado) entra como 0:
+# célula costeira = pessoas / área TOTAL da célula (convenção das grades
+# estatísticas). Célula < POP_MIN_DENS: transparente.
+POP_CELL_KM = 5            # padrão da UI
+POP_CELL_MIN_KM, POP_CELL_MAX_KM = 1, 50
+POP_MIN_CELL_PX = 2        # = POP_MIN_CELL_PX do index.html — mudar JUNTO
+POP_IN_PER_CELL = 16       # ~px de entrada por lado de célula (11–23; teto de custo)
+WORLDPOP_NATIVE_M = 3 / 3600 * 111319.49   # 3″ no equador (~92,8 m) — só escolhe k
+POP_MIN_DENS = 0.1         # hab/km² — abaixo disso a célula é transparente
+# Escala log10 FIXA (1 → 100 mil hab/km²): a mesma cor significa a mesma
+# densidade em qualquer tamanho de célula. Legenda: POP_PALETTE/POP_TICKS do index.html.
+POP_LOG_MIN, POP_LOG_MAX = 0.0, 5.0
+INFERNO7 = ["000004", "320a5e", "781c6d", "bc3754", "ed6925", "fbb61a", "fcffa4"]
+_EQUATOR_M = 40075016.686  # circunferência do Web Mercator
+
+
+def pop_cell_km(v):
+    """Tamanho de célula pedido (km), inteiro em [1, 50] — inteiro de
+    propósito: cada valor distinto cunha mapid e telhas novas."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return POP_CELL_KM
+    if not math.isfinite(f):
+        return POP_CELL_KM
+    return int(round(min(POP_CELL_MAX_KM, max(POP_CELL_MIN_KM, f))))
+
+
+def pop_cell_at(cell_km, z):
+    """Célula EFETIVA (m) no zoom z: N·2^j km, menor j com a célula ≥
+    POP_MIN_CELL_PX px de um tile de 256 px no equador."""
+    px_m = _EQUATOR_M / (256 * 2 ** z)
+    c = cell_km * 1000
+    while c < POP_MIN_CELL_PX * px_m:
+        c *= 2
+    return c
+
+
+def _ly_worldpop_grade(p):
+    import ee
+    cell = float(p["pop_cell_m"])                 # efetiva (fetch_layer_tile)
+    col = _worldpop_2025()
+    native = col.first().projection()             # 3″
+    # Entrada = nível k da PIRÂMIDE do asset (px nativo × 2^k, valor = MÉDIA das
+    # contagens por px nativo), k com ~16 px por lado de célula. Escala EXATA
+    # de um nível: amostrar a pirâmide em escala intermediária (nearest) pularia
+    # px — densa num quarteirão e ausente no vizinho. k = 0 → o próprio nativo.
+    k = max(0, round(math.log2(cell / POP_IN_PER_CELL / WORLDPOP_NATIVE_M)))
+    in_proj = (native if k == 0
+               else native.atScale(native.nominalScale().multiply(2 ** k)))
+    # contagem média por px nativo × 4^k px nativos = pessoas no px de entrada;
+    # ÷ área dele (km²) = hab/km².
+    dens = (col.mosaic().unmask(0)
+            .multiply(4 ** k)
+            .divide(ee.Image.pixelArea().divide(1e6))
+            .setDefaultProjection(in_proj))
+    grid = ee.Projection("EPSG:6933", [cell, 0, 0, 0, -cell, 0])
+    cells = (dens.reduceResolution(reducer=ee.Reducer.mean(),
+                                   maxPixels=4096, bestEffort=True)
+             .reproject(grid))
+    return (cells.max(1e-6).log10()
+            .updateMask(cells.gte(POP_MIN_DENS))
+            .visualize(min=POP_LOG_MIN, max=POP_LOG_MAX, palette=INFERNO7))
 
 
 def _ly_desmorro(p):
@@ -375,7 +468,8 @@ def _ly_rios(p):
     return img.visualize(min=1, max=9, palette=PARULA7)
 
 
-# id → (builder, params de que a expressão depende: "" | "elev" | "slope").
+# id → (builder, params de que a expressão depende: "" | "elev" | "slope" |
+# "ptl" | "pop").
 # Ordem daqui = ordem de empilhamento padrão da UI (fundo → topo, como no app).
 LAYERS = {
     "aridez-disc": (_ly_aridez_disc, ""),
@@ -387,6 +481,7 @@ LAYERS = {
     "eleicoes-cart": (_ly_eleicoes_cart, ""),
     "eleicoes-terr": (_ly_eleicoes_terr, ""),
     "worldpop": (_ly_worldpop, ""),
+    "worldpop-grade": (_ly_worldpop_grade, "pop"),
     "desmorro": (_ly_desmorro, ""),
     "elevacao": (_ly_elevacao, "elev"),
     "declive": (_ly_declive, "slope"),
@@ -396,9 +491,12 @@ LAYERS = {
 }
 
 
-def layer_param_sig(layer, p):
+def layer_param_sig(layer, p, z=None):
     """Parte da chave (mapid E ETag) que depende dos params — só o que a camada
-    realmente usa, para slider de elevação não invalidar camada estática."""
+    realmente usa, para slider de elevação não invalidar camada estática. A
+    grade populacional depende do ZOOM (célula efetiva, ver pop_cell_at): com
+    z, a chave leva a célula efetiva — os tamanhos pedidos que dão a mesma
+    célula naquele zoom compartilham mapid e cache."""
     dep = LAYERS[layer][1]
     if dep == "elev":
         return f"e={p['elev_min']:.3f},{p['elev_max']:.3f}&c={p['cycles']}"
@@ -406,13 +504,19 @@ def layer_param_sig(layer, p):
         return f"s={p['slope_max']:.6f}&g={p['gamma']:.3f}"
     if dep == "ptl":
         return f"psd={p['ptl_sd']:.2f}&pk={p['ptl_kernel']:.0f}"
+    if dep == "pop":
+        if z is None:
+            return f"pc={p['pop_cell']}"
+        return f"pcm={pop_cell_at(p['pop_cell'], z):.0f}"
     return ""
 
 
 def fetch_layer_tile(layer, z, x, y, p):
     """PNG de uma camada do registry (bytes), ou levanta (→ transparente)."""
     _ensure_init()
-    key = f"ly/{layer}/v{EE_LAYERS_VERSION}?{layer_param_sig(layer, p)}"
+    if LAYERS[layer][1] == "pop":
+        p = dict(p, pop_cell_m=pop_cell_at(p["pop_cell"], z))
+    key = f"ly/{layer}/v{EE_LAYERS_VERSION}?{layer_param_sig(layer, p, z)}"
     now = time.monotonic()
 
     ent = _mapids.get(key)

@@ -250,9 +250,13 @@ def _resolve_params(dem):
     ptl_kernel = _fnum("ptlKernel") or ee_source.PTL_KERNEL_M
     ptl_kernel = min(3000.0, max(30.0, ptl_kernel))
 
+    # Grade populacional (camada /ee/worldpop-grade/): lado da célula em km,
+    # inteiro 1–50 (cada valor distinto = mapid e telhas novas).
+    pop_cell = ee_source.pop_cell_km(_fnum("popCell") or ee_source.POP_CELL_KM)
+
     return dict(elev_min=elev_min, elev_max=elev_max, slope_max=slope_max,
                 gamma=gamma, cycles=cycles, max_read=max_read,
-                ptl_sd=ptl_sd, ptl_kernel=ptl_kernel)
+                ptl_sd=ptl_sd, ptl_kernel=ptl_kernel, pop_cell=pop_cell)
 
 
 def _storage_src(dem, x, y, z):
@@ -473,7 +477,7 @@ def ee_layer_tile(layer, z, x, y):
         return Response(status=404)
 
     p = _resolve_params("ee")
-    sig = ee_source.layer_param_sig(layer, p)
+    sig = ee_source.layer_param_sig(layer, p, z)
     key = f"eely{ee_source.EE_LAYERS_VERSION}/{layer}/{z}/{x}/{y}?{sig}"
     etag = '"' + hashlib.md5(key.encode()).hexdigest() + '"'
 

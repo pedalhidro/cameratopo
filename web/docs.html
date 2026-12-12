@@ -199,6 +199,7 @@ existe responde 404.</p>
 <tr><td><code>eleicoes-cart</code></td><td>Eleições 2022, cartograma</td><td></td></tr>
 <tr><td><code>eleicoes-terr</code></td><td>Eleições 2022, território</td><td></td></tr>
 <tr><td><code>worldpop</code></td><td>Densidade populacional (WorldPop)</td><td></td></tr>
+<tr><td><code>worldpop-grade</code></td><td>Densidade populacional em grade (WorldPop)</td><td><code>popCell</code></td></tr>
 <tr><td><code>desmorro</code></td><td>Detector de desmorrodouros</td><td></td></tr>
 <tr><td><code>elevacao</code></td><td>Elevação (FABDEM)</td><td><code>elevMin</code>, <code>elevMax</code>, <code>cycles</code></td></tr>
 <tr><td><code>declive</code></td><td>Declive, branco no escuro</td><td><code>slopeMax</code>, <code>slopeGamma</code></td></tr>
@@ -211,6 +212,15 @@ existe responde 404.</p>
 
 <p>Na camada <code>ptl</code>, <code>ptlSd</code> é o número de desvios-padrão que satura a paleta
 (0.1 a 10, padrão 2) e <code>ptlKernel</code> é o diâmetro da vizinhança, em metros (30 a 3000, padrão 1000).</p>
+
+<p>Na camada <code>worldpop-grade</code>, <code>popCell</code> é o lado da célula, em quilômetros (inteiro
+de 1 a 50, padrão 5). A população da WorldPop 2025 é somada em células de área igual (EASE-Grid 2.0,
+EPSG:6933: cada célula tem exatamente <code>popCell</code>² km²) e a cor é a densidade em habitantes
+por km², em escala logarítmica fixa de 1 (preto) a 100 mil (amarelo-claro), paleta inferno. Células
+com menos de 0,1 hab/km² ficam transparentes. Em zoom afastado, quando a célula teria menos de 2 pixels
+da telha no equador, cada telha mostra a mesma grade agregada em blocos de 2×2, 4×4… células — a
+densidade do bloco, não uma amostra. Exemplo, células de 10 km:</p>
+<pre><code>https://cameratopo.pedalhidrografi.co/ee/worldpop-grade/{z}/{x}/{y}.png?popCell=10</code></pre>
 
 <h2 id="stats">Percentis de uma área: <code>/stats</code></h2>
 

@@ -22,7 +22,8 @@ Paulo que levam bicicleta)
   seguir a tela via percentis.
 - Painel de camadas (⧉): bases (OpenStreetMap, Satélite, Híbrido) + camadas do
   Earth Engine (MapBiomas col. 9, luzes noturnas VIIRS, índice de aridez,
-  densidade populacional WorldPop, eleições 2022, Posição Topográfica Local,
+  densidade populacional WorldPop (suavizada ou em grade de 1–50 km),
+  eleições 2022, Posição Topográfica Local,
   declives, rios livres HydroSHEDS…), com visibilidade/opacidade/ordem.
 - Desenhar (✏): pontos, linhas e polígonos com medidas (comprimento; perímetro
   e área geodésica), cores, suavização e export GeoJSON.
@@ -40,7 +41,9 @@ Documentação completa, em HTML: https://cameratopo.pedalhidrografi.co/docs
   para obter a querystring da vista atual — serve em QGIS, OsmAnd, Leaflet…)
 - Camadas Earth Engine: `/ee/<id>/{z}/{x}/{y}.png` — ids: aridez-disc,
   aridez-cont, mapbiomas-2023, mapbiomas-1985, luzes, claro3g, eleicoes-cart,
-  eleicoes-terr, worldpop, desmorro, elevacao, declive, declive-inv, ptl, rios.
+  eleicoes-terr, worldpop, worldpop-grade (`popCell=<km>`, 1–50: grade de
+  área igual, hab/km² em escala log), desmorro, elevacao, declive, declive-inv,
+  ptl, rios.
 - Percentis da vista: `/stats?bbox=oeste,sul,leste,norte&dem=fabdem|sp|ee`
 - Saúde: `/health`
 

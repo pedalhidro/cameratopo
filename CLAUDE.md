@@ -37,7 +37,19 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   (`LAYERS`, endpoint `/ee/<id>/{z}/{x}/{y}.png`, painel ⧉ da UI): MapBiomas,
   luzes, aridez, WorldPop, eleições, claro3g, PTL, desmorro, declives,
   elevação, rios — cada uma uma expressão EE já visualizada, mapid cacheado
-  por (camada, params que ela USA — `layer_param_sig`). Versão própria
+  por (camada, params que ela USA — `layer_param_sig`). **Grade
+  populacional** (`worldpop-grade`, `popCell` 1–50 km, hash `pc=`): WorldPop
+  2025 somada em células de ÁREA IGUAL (EPSG:6933 com transform explícito em
+  metros da projeção — `atScale` mediria no equador e a célula não teria N²
+  km²); entrada lida no nível da PIRÂMIDE (média) com ~16 px por lado de
+  célula (escala exata do nível — escala intermediária com nearest pula px).
+  ÚNICA camada que depende do ZOOM: célula < `POP_MIN_CELL_PX` px do tile no
+  EQUADOR vira N·2^j km (mesma grade agregada; limiar igual em toda a grade =
+  sem costura; sem isso 1 km em z3 = 25 M células/tile no EE) — por isso
+  `layer_param_sig(…, z)` leva a célula EFETIVA (mapid/cache compartilhados
+  entre tamanhos que coincidem no zoom). `POP_MIN_CELL_PX` e a paleta/escala
+  log fixa andam JUNTO com o `popCellAt`/`POP_PALETTE` do index.html (controle
+  e legenda DENTRO da linha da camada no ⧉). Versão própria
   (`EE_LAYERS_VERSION`) — bumpe JUNTO com `EE_LAYER_VERSION` do index.html ao
   mudar qualquer expressão de camada. Paletas inline (gena/ee-palettes,
   MapBiomas col. 9 oficial) — o Code Editor resolve via require(), aqui é
