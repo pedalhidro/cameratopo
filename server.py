@@ -300,14 +300,29 @@ def _gone_response():
     return Response(status=499, headers={"Cache-Control": "no-store"})
 
 
+def _etag(key):
+    """ETag do tile = hash da CHAVE (não do corpo). O prefixo `e2|` trocou
+    TODAS as ETags uma vez: cópias envenenadas pelo bug abaixo (transparente
+    com a ETag do tile bom, renovada por 304) param de casar e são trocadas
+    na próxima revalidação."""
+    return '"' + hashlib.md5(("e2|" + key).encode()).hexdigest() + '"'
+
+
 def _png_response(body, etag, max_age=None):
+    """`max_age` = resposta de FALHA (ou que pode ser: terreno plano = mar OU
+    R2 falhou) → SEM ETag e sem 304. Com a ETag do tile bom, o cache (navegador
+    ou borda da Cloudflare) revalidava a falha depois de 60 s, ganhava 304 com
+    o max-age de 7 dias e ficava com o transparente — e a cada revalidação de
+    novo 304, ou seja, PRA SEMPRE (visto: grade populacional, dez/2026)."""
     inm = request.headers.get("If-None-Match")
     headers = {
         "Content-Type": "image/png",
         "Cache-Control": f"public, max-age={CACHE_MAX_AGE if max_age is None else max_age}",
-        "ETag": etag,
         "Access-Control-Allow-Origin": "*",   # tiles públicos, consumidos por vários hosts
     }
+    if max_age is not None:
+        return Response(body, headers=headers)
+    headers["ETag"] = etag
     if inm and inm == etag:
         return Response(status=304, headers=headers)
     return Response(body, headers=headers)
@@ -435,7 +450,7 @@ def tile(z, x, y):
                f"?e={p['elev_min']:.3f},{p['elev_max']:.3f}"
                f"&s={p['slope_max']:.6f}&g={p['gamma']:.3f}&c={p['cycles']}"
                f"&ss={p['max_read']}")
-    etag = '"' + hashlib.md5(key.encode()).hexdigest() + '"'
+    etag = _etag(key)
 
     if not (MIN_ZOOM <= z <= MAX_ZOOM):
         return _png_response(render.transparent_png(), etag)
@@ -482,7 +497,7 @@ def ee_layer_tile(layer, z, x, y):
     p = _resolve_params("ee")
     sig = ee_source.layer_param_sig(layer, p, z)
     key = f"eely{ee_source.EE_LAYERS_VERSION}/{layer}/{z}/{x}/{y}?{sig}"
-    etag = '"' + hashlib.md5(key.encode()).hexdigest() + '"'
+    etag = _etag(key)
 
     max_tile = 2 ** z - 1
     if not (MIN_ZOOM <= z <= MAX_ZOOM and 0 <= x <= max_tile and 0 <= y <= max_tile):
@@ -518,7 +533,7 @@ def field_tile(z, x, y):
     max_read = max(render.MIN_READ_SIZE, min(render.SS_HARD_MAX, max_read))
     key = (f"fld{render.FIELD_VERSION}.rv{render.RENDER_VERSION}/{dem}/{z}/{x}/{y}"
            f"?ss={max_read}")
-    etag = '"' + hashlib.md5(key.encode()).hexdigest() + '"'
+    etag = _etag(key)
 
     max_tile = 2 ** z - 1
     if not (MIN_ZOOM <= z <= MAX_ZOOM and 0 <= x <= max_tile and 0 <= y <= max_tile):
@@ -549,7 +564,7 @@ def terrain_tile(z, x, y):
     (transparente = −32768 m no MapLibre)."""
     dem = "sp" if _dem_arg() == "sp" else "fabdem"
     key = f"terr{render.TERRAIN_VERSION}/{dem}/{z}/{x}/{y}"
-    etag = '"' + hashlib.md5(key.encode()).hexdigest() + '"'
+    etag = _etag(key)
 
     max_tile = 2 ** z - 1
     if not (MIN_ZOOM <= z <= min(MAX_ZOOM, render.TERRAIN_MAXZOOM[dem])

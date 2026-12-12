@@ -45,7 +45,7 @@ EE_VERSION = "2"
 # Versão do REGISTRY de camadas (endpoint /ee/<camada>/…): chave de cache/ETag
 # dos tiles das camadas E o `v=` que a UI manda. Bumpe ao mudar qualquer
 # expressão de camada (independente da composição acima).
-EE_LAYERS_VERSION = "2"
+EE_LAYERS_VERSION = "3"
 
 # Projeto GCP registrado no Earth Engine em cujo nome os getMapId são feitos.
 EE_PROJECT = os.environ.get("CAMERATOPO_EE_PROJECT") or "pedal-hidrografico"

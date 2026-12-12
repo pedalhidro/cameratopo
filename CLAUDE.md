@@ -285,7 +285,12 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   `fabdem_cells.txt` (lista da coleção do EE + lacuna COP30; está no COPY do Dockerfile) é mar
   → 0 m sem pedido; nodata dentro de célula/tier também. COG que EXISTE e não
   leu → `DEMReadError` → resposta SEM cache (field 503, PNG transparente
-  max-age 60). Nunca cachear falha como vazio/mar (ficaria 7 dias).
+  max-age 60). Nunca cachear falha como vazio/mar (ficaria 7 dias). E resposta
+  de falha (`_png_response(…, max_age=…)`) vai SEM ETag: com a ETag (= hash da
+  chave) do tile bom, navegador/borda da Cloudflare revalidavam a falha, o
+  servidor dava 304 com max-age de 7 dias e o buraco ficava PRA SEMPRE (cada
+  revalidação, novo 304). O prefixo `e2|` do `_etag` trocou todas as ETags
+  pra desenvenenar o que já estava preso.
   `/stats` continua ignorando o mar (percentis só de terra).
 - **`/stats` em zoom afastado usa o TIER**: viewport ≥ 1,5° (z ≤ 10) tira os
   percentis do tier que desenha esses zooms (`stats_tier_for` → `_tier_stats`:
