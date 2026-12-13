@@ -45,7 +45,7 @@ EE_VERSION = "2"
 # Versão do REGISTRY de camadas (endpoint /ee/<camada>/…): chave de cache/ETag
 # dos tiles das camadas E o `v=` que a UI manda. Bumpe ao mudar qualquer
 # expressão de camada (independente da composição acima).
-EE_LAYERS_VERSION = "3"
+EE_LAYERS_VERSION = "4"
 
 # Projeto GCP registrado no Earth Engine em cujo nome os getMapId são feitos.
 EE_PROJECT = os.environ.get("CAMERATOPO_EE_PROJECT") or "pedal-hidrografico"
@@ -627,6 +627,13 @@ LAYERS = {
 }
 
 
+# Camadas cujo mapid pede PNG. O padrão do EE (AUTO_JPEG_PNG) manda JPEG em
+# todo tile SEM px transparente — numa grade de células de cor chapada isso
+# borra/anela as bordas e põe ruído de ±1–3 níveis dentro da célula (e cada
+# tile comprimido à parte), enquanto o PNG de cor chapada sai pequeno.
+PNG_LAYERS = {"worldpop-grade"}
+
+
 def layer_param_sig(layer, p, z=None):
     """Parte da chave (mapid E ETag) que depende dos params — só o que a camada
     realmente usa, para slider de elevação não invalidar camada estática. A
@@ -685,7 +692,8 @@ def _layer_map_id(layer, p):
     global _pop_crs_idx
     while True:
         try:
-            return LAYERS[layer][0](p).getMapId({})
+            return LAYERS[layer][0](p).getMapId(
+                {"format": "png"} if layer in PNG_LAYERS else {})
         except Exception as exc:  # noqa: BLE001 — ee.EEException, sem importar ee aqui
             msg = str(exc)   # visto: "Projection: The CRS of a map projection could not be parsed."
             crs_err = "CRS" in msg and any(t in msg for t in ("parse", "nknown", "upport"))
