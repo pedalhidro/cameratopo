@@ -309,20 +309,39 @@ def _etag(key):
     return '"' + hashlib.md5(("e2|" + key).encode()).hexdigest() + '"'
 
 
-def _png_response(body, etag, max_age=None):
-    """`max_age` = resposta de FALHA (ou que pode ser: terreno plano = mar OU
+def _is_jpeg(body):
+    return body[:3] == b"\xff\xd8\xff"
+
+
+def _tile_response(body, etag, max_age=None):
+    """Resposta de tile. O Content-Type sai dos BYTES, não da extensão da URL:
+    o EE (dem=ee e /ee/<camada> fora de PNG_LAYERS) manda JPEG em todo tile
+    sem px transparente, e a URL segue `.png` por contrato. O navegador
+    fareja e não liga; cliente estrito (GDAL/QGIS, outros consumidores do
+    XYZ) confia no header. Tudo que o render.py gera (relevo, campos,
+    terreno, transparente) é PNG.
+
+    JPEG ganha ETag própria (sufixo `-j`): cópias antigas no navegador/borda
+    da Cloudflare foram gravadas como image/png com a ETag da chave — com a
+    ETag igual a revalidação dava 304 e o header errado ficava; diferente,
+    volta 200 com o tipo certo. PNG mantém a ETag (nada a refazer).
+
+    `max_age` = resposta de FALHA (ou que pode ser: terreno plano = mar OU
     R2 falhou) → SEM ETag e sem 304. Com a ETag do tile bom, o cache (navegador
     ou borda da Cloudflare) revalidava a falha depois de 60 s, ganhava 304 com
     o max-age de 7 dias e ficava com o transparente — e a cada revalidação de
     novo 304, ou seja, PRA SEMPRE (visto: grade populacional, dez/2026)."""
     inm = request.headers.get("If-None-Match")
+    jpeg = _is_jpeg(body)
     headers = {
-        "Content-Type": "image/png",
+        "Content-Type": "image/jpeg" if jpeg else "image/png",
         "Cache-Control": f"public, max-age={CACHE_MAX_AGE if max_age is None else max_age}",
         "Access-Control-Allow-Origin": "*",   # tiles públicos, consumidos por vários hosts
     }
     if max_age is not None:
         return Response(body, headers=headers)
+    if jpeg:
+        etag = etag[:-1] + '-j"'
     headers["ETag"] = etag
     if inm and inm == etag:
         return Response(status=304, headers=headers)
@@ -454,11 +473,11 @@ def tile(z, x, y):
     etag = _etag(key)
 
     if not (MIN_ZOOM <= z <= MAX_ZOOM):
-        return _png_response(render.transparent_png(), etag)
+        return _tile_response(render.transparent_png(), etag)
 
     max_tile = 2 ** z - 1
     if not (0 <= x <= max_tile and 0 <= y <= max_tile):
-        return _png_response(render.transparent_png(), etag)
+        return _tile_response(render.transparent_png(), etag)
 
     body = render.cache_get(key)
     if body is None:
@@ -479,12 +498,12 @@ def tile(z, x, y):
             # FALHA (rede/R2/EE) ≠ "sem dado": transparente SEM cache (nem aqui
             # nem 7 dias no navegador/CDN) — senão o buraco ficava congelado.
             app.logger.warning("render %s falhou: %s", key, exc)
-            return _png_response(render.transparent_png(), etag, max_age=60)
+            return _tile_response(render.transparent_png(), etag, max_age=60)
         if body is None:                  # sem cobertura (DEM-SP fora da RMSP etc.)
             body = render.transparent_png()
         render.cache_put(key, body)
 
-    return _png_response(body, etag)
+    return _tile_response(body, etag)
 
 
 @app.get("/ee/<layer>/<int:z>/<int:x>/<int:y>.png")
@@ -502,7 +521,7 @@ def ee_layer_tile(layer, z, x, y):
 
     max_tile = 2 ** z - 1
     if not (MIN_ZOOM <= z <= MAX_ZOOM and 0 <= x <= max_tile and 0 <= y <= max_tile):
-        return _png_response(render.transparent_png(), etag)
+        return _tile_response(render.transparent_png(), etag)
 
     body = render.cache_get(key)
     if body is None:
@@ -517,9 +536,9 @@ def ee_layer_tile(layer, z, x, y):
             # o 1º tile de camada pesada (worldpop, desmorro) costuma estourar
             # timeout enquanto o EE computa — cachear o transparente congelaria
             # o buraco mesmo depois do EE aquecer. max-age curto → retry.
-            return _png_response(render.transparent_png(), etag, max_age=60)
+            return _tile_response(render.transparent_png(), etag, max_age=60)
 
-    return _png_response(body, etag)
+    return _tile_response(body, etag)
 
 
 @app.get("/field/<int:z>/<int:x>/<int:y>.png")
@@ -553,7 +572,7 @@ def field_tile(z, x, y):
                                                  "Access-Control-Allow-Origin": "*"})
         render.cache_put(key, body)
 
-    return _png_response(body, etag)
+    return _tile_response(body, etag)
 
 
 @app.get("/terrain/<int:z>/<int:x>/<int:y>.png")
@@ -580,13 +599,13 @@ def terrain_tile(z, x, y):
             g.storage_src = _storage_src(dem, x, y, z)
             body = render.terrain_tile(dem, x, y, z)
             if body is None:   # oceano OU falha (indistinguíveis) → sem cache
-                return _png_response(render.terrain_flat_png(), etag, max_age=60)
+                return _tile_response(render.terrain_flat_png(), etag, max_age=60)
             render.cache_put(key, body)
         except Exception as exc:  # noqa: BLE001 — nunca derruba o tile server
             app.logger.warning("terreno %s falhou: %s", key, exc)
-            return _png_response(render.terrain_flat_png(), etag, max_age=60)
+            return _tile_response(render.terrain_flat_png(), etag, max_age=60)
 
-    return _png_response(body, etag)
+    return _tile_response(body, etag)
 
 
 if __name__ == "__main__":

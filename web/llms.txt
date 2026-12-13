@@ -45,6 +45,10 @@ Documentação completa, em HTML: https://cameratopo.pedalhidrografi.co/docs
   área igual; `popShape=hex` = hexágonos de mesma área; cor linear de
   `popMin` a `popMax` hab/km², padrão 0–5000),
   desmorro, elevacao, declive, declive-inv, ptl, rios.
+- Formato: a URL é sempre `.png`, mas o `Content-Type` diz o formato real.
+  Relevo `dem=fabdem|sp` = PNG. Camadas de classes (aridez-disc, mapbiomas-*,
+  claro3g, eleicoes-*, worldpop-grade, rios) = sempre PNG, cores exatas. As
+  contínuas e `dem=ee` = JPEG q95 quando a telha não tem px transparente.
 - Percentis da vista: `/stats?bbox=oeste,sul,leste,norte&dem=fabdem|sp|ee`
 - Saúde: `/health`
 

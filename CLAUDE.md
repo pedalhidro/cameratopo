@@ -18,6 +18,11 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   Tile ainda na fila cujo cliente já desistiu (`_client_gone`, espia o socket
   do gunicorn) NÃO é renderizado → 499 no-store: tile cancelado (pan, camada
   trocada) enchia a fila de render inútil na frente dos tiles que importam.
+  Toda telha sai por `_tile_response`: `Content-Type` pelos BYTES (a URL é
+  `.png` por contrato, mas o EE manda JPEG em tile opaco — `dem=ee` e camadas
+  fora de `PNG_LAYERS`); JPEG ganha ETag com sufixo `-j` (cópia antiga gravada
+  como image/png revalida com 200, não 304). Navegador fareja e não liga;
+  GDAL/QGIS e outros clientes estritos confiam no header.
 - `render.py` — leitura de COG (rio-tiler//vsicurl) + declividade + paleta.
 - `ee_source.py` — fonte `dem=ee`: a MESMA composição como expressão Earth
   Engine (getMapId + proxy dos PNGs; a referência canônica rodando de verdade).
@@ -59,17 +64,20 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   equador × cos 30°, teto célula/`POP_HEX_MAX_N`) e
   `reduceConnectedComponents(mean)` — `maxSize` ≥ altura do hexágono em px de
   trabalho, senão o EE MASCARA o objeto. A grade de trabalho depende do zoom →
-  `pw=` na chave. Limiar de zoom afastado próprio (`POP_MIN_HEX_PX`, 4). A
-  grade pede **PNG** ao EE (`PNG_LAYERS`): o padrão do getMapId manda JPEG em
-  todo tile sem px transparente (borda borrada, ruído de ±1–3 níveis dentro da
-  célula). Mude
+  `pw=` na chave. Limiar de zoom afastado próprio (`POP_MIN_HEX_PX`, 4). Mude
   `POP_MIN_CELL_PX`/`POP_MIN_HEX_PX`, a paleta e o padrão da
   faixa JUNTO com `popCellAt`/`POP_PALETTE`/`DEFAULTS.popMin/Max` do
   index.html (controles e legenda DENTRO da linha da camada no ⧉). Versão própria
   (`EE_LAYERS_VERSION`) — bumpe JUNTO com `EE_LAYER_VERSION` do index.html ao
-  mudar qualquer expressão de camada. Paletas inline (gena/ee-palettes,
-  MapBiomas col. 9 oficial) — o Code Editor resolve via require(), aqui é
-  literal. Falha de camada NÃO entra em cache (nem servidor nem navegador,
+  mudar qualquer expressão de camada. **Formato por camada** (`PNG_LAYERS`):
+  o padrão do getMapId (AUTO_JPEG_PNG) manda JPEG q95 com croma 4:2:0 em todo
+  tile sem px transparente — nas camadas de CLASSES/cor chapada (MapBiomas,
+  aridez discreta, claro3g, eleições, grade populacional, rios) isso mistura
+  a cor das classes vizinhas e o PNG exato ainda sai MENOR → pedem PNG; nas
+  CONTÍNUAS (e na composição `dem=ee`) o PNG sairia 1,2–4× maior → JPEG.
+  Camada nova de classes → PNG_LAYERS; mudou o conjunto → bump de versão.
+  Paletas inline (gena/ee-palettes, MapBiomas col. 9 oficial) — o Code
+  Editor resolve via require(), aqui é literal. Falha de camada NÃO entra em cache (nem servidor nem navegador,
   max-age=60): o 1º tile de camada pesada (worldpop/desmorro) estoura timeout
   enquanto o EE computa, e cachear congelaria o buraco. **Assets privados**
   (claro3g, eleições — `projects/ee-danilolessa/assets/*`): no Cloud Run a SA
@@ -297,7 +305,7 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   → 0 m sem pedido; nodata dentro de célula/tier também. COG que EXISTE e não
   leu → `DEMReadError` → resposta SEM cache (field 503, PNG transparente
   max-age 60). Nunca cachear falha como vazio/mar (ficaria 7 dias). E resposta
-  de falha (`_png_response(…, max_age=…)`) vai SEM ETag: com a ETag (= hash da
+  de falha (`_tile_response(…, max_age=…)`) vai SEM ETag: com a ETag (= hash da
   chave) do tile bom, navegador/borda da Cloudflare revalidavam a falha, o
   servidor dava 304 com max-age de 7 dias e o buraco ficava PRA SEMPRE (cada
   revalidação, novo 304). O prefixo `e2|` do `_etag` trocou todas as ETags

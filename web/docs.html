@@ -96,7 +96,11 @@ controles deslizantes, use o <a href="/">mapa interativo</a>.</p>
 <pre><code>https://cameratopo.pedalhidrografi.co/{z}/{x}/{y}.png</code></pre>
 
 <ul>
-  <li>PNG de 256 px, projeção Web Mercator (EPSG:3857), numeração XYZ (a mesma do OpenStreetMap).</li>
+  <li>Telhas de 256 px, projeção Web Mercator (EPSG:3857), numeração XYZ (a mesma do OpenStreetMap).</li>
+  <li>Formato PNG com <code>dem=fabdem</code> e <code>dem=sp</code>. Com <code>dem=ee</code> o Earth Engine
+    manda JPEG (qualidade 95) quando a telha não tem pixel transparente. A URL termina em <code>.png</code>
+    nos dois casos; o cabeçalho <code>Content-Type</code> da resposta (<code>image/png</code> ou
+    <code>image/jpeg</code>) diz qual é.</li>
   <li>Zoom de 0 a 24. Acima da resolução da fonte de elevação a telha é ampliada, sem ganho de detalhe.</li>
   <li>Fora da cobertura da fonte escolhida a telha sai transparente.</li>
   <li>Respostas com <code>Access-Control-Allow-Origin: *</code>, <code>ETag</code> e cache de 7 dias.</li>
@@ -188,27 +192,33 @@ existe responde 404.</p>
 
 <div class="scroll">
 <table>
-<thead><tr><th><code>id</code></th><th>Camada</th><th>Parâmetros que usa</th></tr></thead>
+<thead><tr><th><code>id</code></th><th>Camada</th><th>Parâmetros que usa</th><th>Formato</th></tr></thead>
 <tbody>
-<tr><td><code>aridez-disc</code></td><td>Índice de aridez (discreto)</td><td></td></tr>
-<tr><td><code>aridez-cont</code></td><td>Índice de aridez (contínuo)</td><td></td></tr>
-<tr><td><code>mapbiomas-2023</code></td><td>MapBiomas coleção 9, ano de 2023</td><td></td></tr>
-<tr><td><code>mapbiomas-1985</code></td><td>MapBiomas coleção 9, ano de 1985</td><td></td></tr>
-<tr><td><code>luzes</code></td><td>Luzes noturnas (VIIRS)</td><td></td></tr>
-<tr><td><code>claro3g</code></td><td>Cobertura Claro 3G (2024)</td><td></td></tr>
-<tr><td><code>eleicoes-cart</code></td><td>Eleições 2022, cartograma</td><td></td></tr>
-<tr><td><code>eleicoes-terr</code></td><td>Eleições 2022, território</td><td></td></tr>
-<tr><td><code>worldpop</code></td><td>Densidade populacional (WorldPop)</td><td></td></tr>
-<tr><td><code>worldpop-grade</code></td><td>Densidade populacional em grade (WorldPop)</td><td><code>popCell</code>, <code>popShape</code>, <code>popMin</code>, <code>popMax</code></td></tr>
-<tr><td><code>desmorro</code></td><td>Detector de desmorrodouros</td><td></td></tr>
-<tr><td><code>elevacao</code></td><td>Elevação (FABDEM)</td><td><code>elevMin</code>, <code>elevMax</code>, <code>cycles</code></td></tr>
-<tr><td><code>declive</code></td><td>Declive, branco no escuro</td><td><code>slopeMax</code>, <code>slopeGamma</code></td></tr>
-<tr><td><code>declive-inv</code></td><td>Declive, escuro no branco</td><td><code>slopeMax</code>, <code>slopeGamma</code></td></tr>
-<tr><td><code>ptl</code></td><td>Posição Topográfica Local (PTL)</td><td><code>ptlSd</code>, <code>ptlKernel</code></td></tr>
-<tr><td><code>rios</code></td><td>Rios livres (HydroSHEDS)</td><td></td></tr>
+<tr><td><code>aridez-disc</code></td><td>Índice de aridez (discreto)</td><td></td><td>PNG</td></tr>
+<tr><td><code>aridez-cont</code></td><td>Índice de aridez (contínuo)</td><td></td><td>JPEG ou PNG*</td></tr>
+<tr><td><code>mapbiomas-2023</code></td><td>MapBiomas coleção 9, ano de 2023</td><td></td><td>PNG</td></tr>
+<tr><td><code>mapbiomas-1985</code></td><td>MapBiomas coleção 9, ano de 1985</td><td></td><td>PNG</td></tr>
+<tr><td><code>luzes</code></td><td>Luzes noturnas (VIIRS)</td><td></td><td>JPEG ou PNG*</td></tr>
+<tr><td><code>claro3g</code></td><td>Cobertura Claro 3G (2024)</td><td></td><td>PNG</td></tr>
+<tr><td><code>eleicoes-cart</code></td><td>Eleições 2022, cartograma</td><td></td><td>PNG</td></tr>
+<tr><td><code>eleicoes-terr</code></td><td>Eleições 2022, território</td><td></td><td>PNG</td></tr>
+<tr><td><code>worldpop</code></td><td>Densidade populacional (WorldPop)</td><td></td><td>JPEG ou PNG*</td></tr>
+<tr><td><code>worldpop-grade</code></td><td>Densidade populacional em grade (WorldPop)</td><td><code>popCell</code>, <code>popShape</code>, <code>popMin</code>, <code>popMax</code></td><td>PNG</td></tr>
+<tr><td><code>desmorro</code></td><td>Detector de desmorrodouros</td><td></td><td>JPEG ou PNG*</td></tr>
+<tr><td><code>elevacao</code></td><td>Elevação (FABDEM)</td><td><code>elevMin</code>, <code>elevMax</code>, <code>cycles</code></td><td>JPEG ou PNG*</td></tr>
+<tr><td><code>declive</code></td><td>Declive, branco no escuro</td><td><code>slopeMax</code>, <code>slopeGamma</code></td><td>JPEG ou PNG*</td></tr>
+<tr><td><code>declive-inv</code></td><td>Declive, escuro no branco</td><td><code>slopeMax</code>, <code>slopeGamma</code></td><td>JPEG ou PNG*</td></tr>
+<tr><td><code>ptl</code></td><td>Posição Topográfica Local (PTL)</td><td><code>ptlSd</code>, <code>ptlKernel</code></td><td>JPEG ou PNG*</td></tr>
+<tr><td><code>rios</code></td><td>Rios livres (HydroSHEDS)</td><td></td><td>PNG</td></tr>
 </tbody>
 </table>
 </div>
+
+<p>Formato: as camadas de classes ou de cor chapada saem sempre em <b>PNG</b>, com as cores exatas da
+legenda. As contínuas (marcadas com *) saem em <b>JPEG</b> de qualidade 95 quando a telha não tem pixel
+transparente, e em PNG quando tem; nelas o PNG seria de 1,2 a 4 vezes maior, sem diferença visível. A URL
+termina em <code>.png</code> em todos os casos; o cabeçalho <code>Content-Type</code> da resposta
+(<code>image/png</code> ou <code>image/jpeg</code>) diz qual é.</p>
 
 <p>Na camada <code>ptl</code>, <code>ptlSd</code> é o número de desvios-padrão que satura a paleta
 (0.1 a 10, padrão 2) e <code>ptlKernel</code> é o diâmetro da vizinhança, em metros (30 a 3000, padrão 1000).</p>

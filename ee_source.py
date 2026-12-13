@@ -45,7 +45,7 @@ EE_VERSION = "2"
 # Versão do REGISTRY de camadas (endpoint /ee/<camada>/…): chave de cache/ETag
 # dos tiles das camadas E o `v=` que a UI manda. Bumpe ao mudar qualquer
 # expressão de camada (independente da composição acima).
-EE_LAYERS_VERSION = "4"
+EE_LAYERS_VERSION = "5"
 
 # Projeto GCP registrado no Earth Engine em cujo nome os getMapId são feitos.
 EE_PROJECT = os.environ.get("CAMERATOPO_EE_PROJECT") or "pedal-hidrografico"
@@ -166,14 +166,17 @@ def _mapid_for(p):
 
 
 def fetch_tile(z, x, y, p):
-    """PNG do tile via EE (bytes), ou levanta — o server.py já trata qualquer
-    exceção como tile transparente (invariante: nunca derrubar o tile server)."""
+    """Tile via EE (bytes), ou levanta — o server.py já trata qualquer exceção
+    como tile transparente (invariante: nunca derrubar o tile server). Formato
+    = AUTO_JPEG_PNG do getMapId: o relevo é opaco (mar = 0 m), então sai JPEG
+    q95 — ~3× menor que PNG (medido: 34 KB vs ~110 KB por tile); o
+    server.py fareja o Content-Type pelos bytes."""
     _ensure_init()
     url = _mapid_for(p).format(z=z, x=x, y=y)
-    return _fetch_png(url)
+    return _fetch_tile_bytes(url)
 
 
-def _fetch_png(url, timeout=_TILE_TIMEOUT_S):
+def _fetch_tile_bytes(url, timeout=_TILE_TIMEOUT_S):
     req = urllib.request.Request(url, headers={"User-Agent": "cameratopo/ee"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
@@ -627,11 +630,24 @@ LAYERS = {
 }
 
 
-# Camadas cujo mapid pede PNG. O padrão do EE (AUTO_JPEG_PNG) manda JPEG em
-# todo tile SEM px transparente — numa grade de células de cor chapada isso
-# borra/anela as bordas e põe ruído de ±1–3 níveis dentro da célula (e cada
-# tile comprimido à parte), enquanto o PNG de cor chapada sai pequeno.
-PNG_LAYERS = {"worldpop-grade"}
+# Camadas cujo mapid pede PNG. O padrão do getMapId (AUTO_JPEG_PNG) manda JPEG
+# q95 com croma 4:2:0 em todo tile SEM px transparente. Medido no ar (dez/2026,
+# 16 tiles z6–z12 por camada em SP/Brasília/Amazônia/Rio):
+# - CATEGÓRICAS / cor chapada → PNG. O 4:2:0 mistura a cor das classes
+#   vizinhas (MapBiomas: em média 48% dos px a > 8 níveis de qualquer cor da
+#   legenda; na grade populacional, ruído de ±1–3 níveis dentro da célula e
+#   borda anelada) e o PNG de cor exata sai MENOR: MapBiomas ~0,3–0,65× do
+#   JPEG, aridez discreta ~0,4×, claro3g/eleições ~0,3–0,7×. `rios` já vinha
+#   PNG (fundo transparente) — aqui só garante o tile 100% coberto.
+# - CONTÍNUAS → JPEG (fica o padrão): o PNG sairia 1,2–4× maior (elevação
+#   ~4×, PTL ~3×, declive ~1,2–1,7×, luzes/worldpop/desmorro ~1,5–1,8×) sem
+#   ganho visível — rampa suave em q95 (e as de cinza vêm em JPEG de 1 canal,
+#   sem croma). A composição `dem=ee` idem (~3× maior em PNG).
+# Mudou o conjunto → bumpe EE_LAYERS_VERSION (o formato muda os px servidos).
+PNG_LAYERS = {
+    "aridez-disc", "mapbiomas-2023", "mapbiomas-1985", "claro3g",
+    "eleicoes-cart", "eleicoes-terr", "worldpop-grade", "rios",
+}
 
 
 def layer_param_sig(layer, p, z=None):
@@ -662,7 +678,8 @@ def layer_param_sig(layer, p, z=None):
 
 
 def fetch_layer_tile(layer, z, x, y, p):
-    """PNG de uma camada do registry (bytes), ou levanta (→ transparente)."""
+    """Tile de uma camada do registry (bytes: PNG nas PNG_LAYERS, senão JPEG
+    em tile opaco), ou levanta (→ transparente)."""
     _ensure_init()
     if LAYERS[layer][1] == "pop":
         cell = pop_cell_at(p["pop_cell"], z, p.get("pop_shape", "sq"))
@@ -682,7 +699,7 @@ def fetch_layer_tile(layer, z, x, y, p):
                 while len(_mapids) > MAPID_CACHE_MAX:
                     _mapids.popitem(last=False)
 
-    return _fetch_png(ent[0].format(z=z, x=x, y=y), timeout=_LAYER_TILE_TIMEOUT_S)
+    return _fetch_tile_bytes(ent[0].format(z=z, x=x, y=y), timeout=_LAYER_TILE_TIMEOUT_S)
 
 
 def _layer_map_id(layer, p):
