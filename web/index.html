@@ -952,6 +952,11 @@
         <button data-ss="1024" aria-pressed="false">1024 · alta</button>
       </div>
 
+      <h3>Contagem de uso</h3>
+      <p>O site soma, por dia, quanto tempo as pessoas passam no mapa, nos
+        controles e em cada camada. São só totais: sem conta, sem cookie e sem
+        nada que identifique você ou o lugar que você está vendo.</p>
+
       <h3>Créditos</h3>
       <p>Mapa base © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
         · Satélite © Esri, Maxar, Earthstar Geographics · Mapa por
@@ -976,6 +981,7 @@
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/leaflet-rotate/leaflet-rotate.js"></script>
+<script src="vendor/atencao/atencao.js"></script>
 <script>
 "use strict";
 
@@ -1991,6 +1997,7 @@ function rebuildLayersPanel() {
     down.addEventListener("click", () => moveLayer(id, -1));
     row.querySelector(":scope > input[type=checkbox]").addEventListener("change", (e) => {
       P.lyOn[id] = e.target.checked;
+      if (e.target.checked) contaCamada(id);
       syncEeLayers(); writeHash();
       syncPopSub();
     });
@@ -2161,12 +2168,13 @@ function syncPopSub() {
 function addCustomLayer(label, url, zmax) {
   const list = customLayers().map((l) => ({ label: l.label, url: l.xyz, zmax: l.zmax }));
   const id = customId(url);
-  if (LAYER_BY_ID[id]) { P.lyOn[id] = true; syncEeLayers(); rebuildLayersPanel(); writeHash(); return false; }
+  if (LAYER_BY_ID[id]) { P.lyOn[id] = true; contaCamada(id); syncEeLayers(); rebuildLayersPanel(); writeHash(); return false; }
   list.push({ label, url, zmax });
   setCustomLayers(list);
   const i = P.stack.indexOf(TOP_OVERLAYS[0]);          // logo abaixo de rios/desenhos
   P.stack.splice(i < 0 ? P.stack.length : i, 0, id);
   P.lyOn[id] = true;
+  contaCamada(id);
   applyStackZ(); syncEeLayers(); rebuildLayersPanel(); writeHash();
   return true;
 }
@@ -4116,6 +4124,53 @@ syncModeUi();
 if (P.d3) setMode(P.mode);       // globo (padrão) ou link aberto já em 3D
 checkServerAwake();              // cold start → avisa na barra
 if (P.auto) runAutoEstimate();   // estimativa inicial pra vista de abertura
+
+// ── Atenção: quanto tempo cada parte do site é usada ────────────────────────
+// Somas por dia, sem cookie nem identificador (vendor/atencao/atencao.js, cópia
+// do repo danlessa/atencao — mude lá; camada nova no EE_LAYERS: acrescente o id
+// no config.json de lá). Três atividades, uma de cada vez:
+//   UI     usando um controle (ou desenhando), até mexer no mapa de novo
+//   LAYER  mapa com alguma camada fora das padrão À VISTA
+//   BROWSE o resto
+// Camada ligada mas COBERTA não conta: as temáticas (MTPI…) moram no fundo da
+// pilha, e ligar uma sem tirar o relevo de cima não mostra nada dela.
+const CAMADAS_PADRAO = new Set(["osm", "relevo", "desenhos"]);
+const CAMADAS_VAZADAS = new Set(["rios", "desenhos", "claro3g", "eleicoes-terr", "worldpop-grade"]);   // deixam ver o que está embaixo
+const nomeCamada = (id) => (LAYER_BY_ID[id]?.custom ? "personalizada" : id);         // nunca a URL nem o rótulo
+function camadasAVista() {
+  const out = [];
+  for (let i = P.stack.length - 1; i >= 0; i--) {   // topo → fundo
+    const id = P.stack[i], op = layerOpacity(id);
+    if (!P.lyOn[id] || op < 10) continue;
+    if (!CAMADAS_PADRAO.has(id)) out.push(nomeCamada(id));
+    if (op >= 95 && !CAMADAS_VAZADAS.has(id) && !LAYER_BY_ID[id].custom) break;
+  }
+  return out;
+}
+let areaEmUso = "mapa";   // "mapa" | "ui"
+function notaArea(e) {
+  if (e.type === "keydown") {
+    if (CAM_KEYS[e.code] && P.mode === "3d" && !typingIn(e.target)) areaEmUso = "mapa";
+    else if (typingIn(e.target)) areaEmUso = "ui";
+    return;
+  }
+  const el = e.target.closest ? e.target : document.body;
+  // Câmera do 3D, zoom e bússola movem o mapa; as linhas do ⧉ são troca de camada.
+  if (el.closest("#layer-rows, .pad3d, .leaflet-control-zoom, .leaflet-control-rotate")) areaEmUso = "mapa";
+  else if (el.closest("#map, #map3d") && !el.closest(".leaflet-control, .leaflet-popup, .maplibregl-popup")) areaEmUso = "mapa";
+  else areaEmUso = "ui";
+}
+for (const t of ["pointerdown", "wheel", "keydown"]) document.addEventListener(t, notaArea, { capture: true, passive: true });
+const contador = window.Atencao?.start({
+  site: "CAMERATOPO",
+  hosts: ["cameratopo.pedalhidrografi.co"],
+  activity: () => {
+    if (drawMode || (areaEmUso === "ui" && !document.pointerLockElement)) return "UI";
+    return camadasAVista().length ? "LAYER" : "BROWSE";
+  },
+  details: () => ({ LAYER: camadasAVista() }),
+});
+function contaCamada(id) { try { contador?.select("LAYER", nomeCamada(id)); } catch (e) { /* a contagem nunca quebra o site */ } }
 
 // PWA: service worker (shell offline + abertura instantânea). Ver web/sw.js —
 // bump da VERSION lá em qualquer mudança de arquivo servido.
