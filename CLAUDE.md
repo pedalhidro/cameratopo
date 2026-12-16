@@ -59,7 +59,10 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   equador × cos 30°, teto célula/`POP_HEX_MAX_N`) e
   `reduceConnectedComponents(mean)` — `maxSize` ≥ altura do hexágono em px de
   trabalho, senão o EE MASCARA o objeto. A grade de trabalho depende do zoom →
-  `pw=` na chave. Limiar de zoom afastado próprio (`POP_MIN_HEX_PX`, 4). Mude
+  `pw=` na chave. Limiar de zoom afastado próprio (`POP_MIN_HEX_PX`, 4). A
+  grade pede **PNG** ao EE (`PNG_LAYERS`): o padrão do getMapId manda JPEG em
+  todo tile sem px transparente (borda borrada, ruído de ±1–3 níveis dentro da
+  célula). Mude
   `POP_MIN_CELL_PX`/`POP_MIN_HEX_PX`, a paleta e o padrão da
   faixa JUNTO com `popCellAt`/`POP_PALETTE`/`DEFAULTS.popMin/Max` do
   index.html (controles e legenda DENTRO da linha da camada no ⧉). Versão própria
