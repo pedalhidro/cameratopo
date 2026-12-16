@@ -25,6 +25,7 @@ const SHELL = [
   "vendor/leaflet/leaflet.css",
   "vendor/leaflet/leaflet.js",
   "vendor/leaflet-rotate/leaflet-rotate.js",
+  "vendor/atencao/atencao.js",
   // globo é o modo PADRÃO: o MapLibre carrega em toda abertura → no shell
   "vendor/maplibre-gl/maplibre-gl.js",
   "vendor/maplibre-gl/maplibre-gl.css",
