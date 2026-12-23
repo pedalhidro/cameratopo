@@ -342,11 +342,12 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   1×/dia; casos `cameratopo` = Cloud Run e `fabdem` = R2, este dividido com
   simujaules/amora). O antigo `/costs` (BigQuery) foi removido: exigia IAM de
   BigQuery na SA que nunca foi concedido (403) e não via o R2.
-- **Créditos públicos** (caixa comum que paga a nuvem de todos os sites; o
+- **Créditos públicos da Abirutolândia** (a caixa comum que mantém a
+  Abirutolândia — o conjunto destes sites — em operação contínua; paga a nuvem de todos; o
   serviço mora no repo `atencao`, em `/pool`): `web/vendor/atencao/creditos.js`
   + `.css` são CÓPIAS do `client/` de lá — mude lá e copie. O widget lê o
   saldo, mostra o aviso (amarelo < R$ 50, vermelho < R$ 10) e o formulário de
-  Pix, e chama `applyPool(level)`. Saldo < 0 (`"empty"`) → só o BÁSICO: mapa
+  Pix, e chama `applyPool(level)`. Saldo ≤ 0 (`"empty"`) → só o BÁSICO: mapa
   2D, bases e relevo até o tier de 500 m (`POOL_RELIEF_Z`); globo, 3D, outras
   fontes, camadas do ⧉, XYZ, desenho e rotas ficam desligados (`POOL_OFF`,
   guardas `poolNudge()` em `setMode`/`setDrawMode`/…) e voltam NA HORA quando

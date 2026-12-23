@@ -1,9 +1,10 @@
-// creditos — what a site shows about the pool of public credits: an alert when it runs low,
+// creditos — what a site shows about the pool of public credits that keeps Abirutolândia (the
+// commons these sites form) in continuous operation: an alert when it runs low,
 // and a form to recharge it with Pix. Sites carry a copy of creditos.js and creditos.css
 // (vendor/atencao/); change them here.
 //
 //   const pool = Creditos.start({ onLevel(level, state) { … } });
-//       level: "ok" | "yellow" (below R$ 50) | "red" (below R$ 10) | "empty" (below zero)
+//       level: "ok" | "yellow" (below R$ 50) | "red" (below R$ 10) | "empty" (nothing left: zero or below)
 //       onLevel runs when the level is first known and each time it changes: the site decides
 //       what to switch off when it is "empty", and switches it back on when it is not.
 //       onAlert({ level, text }) or onAlert(null), optional: what the alert says, each time it
@@ -37,9 +38,9 @@
     return el;
   }
   const TEXT = {
-    yellow: (s) => `Créditos públicos acabando: restam ${money(s.balance)}.`,
-    red: (s) => (s.balance < 0 ? 'Créditos públicos esgotados. A recarga por Pix ainda não está ligada.' : `Créditos públicos quase no fim: restam ${money(s.balance)}.`),
-    empty: () => 'Créditos públicos esgotados. Só o básico funciona até alguém recarregar.',
+    yellow: (s) => `Créditos da Abirutolândia acabando: restam ${money(s.balance)}.`,
+    red: (s) => (s.balance <= 0 ? 'Créditos da Abirutolândia esgotados. A recarga por Pix ainda não está ligada.' : `Créditos da Abirutolândia quase no fim: restam ${money(s.balance)}.`),
+    empty: () => 'Créditos da Abirutolândia esgotados. Só o básico funciona até alguém recarregar.',
   };
 
   function start(options) {
@@ -92,9 +93,9 @@
     const done = h('div', { class: 'creditos-done', hidden: true }, doneText);
     const close = h('button', { type: 'button', class: 'creditos-close', 'aria-label': 'Fechar' }, '✕');
     const dialog = h('dialog', { class: 'creditos-dialog', 'aria-labelledby': 'creditos-title' },
-      h('div', { class: 'creditos-head' }, h('h2', { id: 'creditos-title' }, 'Créditos públicos'), close),
+      h('div', { class: 'creditos-head' }, h('h2', { id: 'creditos-title' }, 'Créditos públicos da Abirutolândia'), close),
       h('p', { class: 'creditos-balance' }, 'Saldo: ', balance), missing,
-      h('p', { class: 'creditos-what' }, 'Estes sites são abertos e a nuvem deles é paga por uma caixa comum. Quem pode recarrega; todo mundo usa. Ninguém tem saldo próprio.'),
+      h('p', { class: 'creditos-what' }, 'Os créditos públicos mantêm a Abirutolândia em operação contínua: pagam a nuvem destes sites abertos. Quem pode recarrega; todo mundo usa. Ninguém tem saldo próprio.'),
       form, pay, done);
 
     const need = () => (state && state.level === 'empty' ? Math.ceil(-state.balance) : 0);
@@ -113,8 +114,9 @@
       balance.textContent = state ? money(state.balance) : 'sem leitura';
       const least = Math.max(state ? state.min || 5 : 5, need());
       amount.min = String(least); amount.max = String(state ? state.max || 1000 : 1000);
-      missing.hidden = !need();
-      if (need()) missing.textContent = `Para reativar agora: ${money(need())} ou mais.`;
+      const empty = !!state && state.level === 'empty';
+      missing.hidden = !empty;
+      if (empty) missing.textContent = `Para reativar agora: ${money(least)} ou mais.`;
       for (const b of quick.children) b.hidden = Number(b.dataset.v) < least;
       const off = !!state && state.pix === false;
       submit.disabled = off;

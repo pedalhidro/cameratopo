@@ -812,7 +812,7 @@
   </div>
 
   <div class="btns" style="margin-top:9px">
-    <button class="act" id="btn-creditos" title="Saldo da caixa comum que paga a nuvem deste mapa, e como recarregar com Pix">🪙 Créditos públicos</button>
+    <button class="act" id="btn-creditos" title="Saldo dos créditos públicos que mantêm a Abirutolândia (e este mapa) funcionando, e como recarregar com Pix">🪙 Créditos da Abirutolândia</button>
     <button class="act" id="btn-help">❔ Ajuda</button>
   </div>
   <div class="grip" role="separator" aria-label="Redimensionar painel" title="Arraste para redimensionar"></div>
@@ -1299,8 +1299,8 @@ function readHash() {
 }
 readHash();
 
-// ── Créditos públicos: a caixa comum que paga a nuvem (vendor/atencao/creditos.js) ──
-// Saldo abaixo de zero → só o BÁSICO: mapa 2D, bases e relevo de baixa resolução
+// ── Créditos públicos da Abirutolândia: a caixa comum que paga a nuvem (vendor/atencao/creditos.js) ──
+// Saldo zerado ou negativo → só o BÁSICO: mapa 2D, bases e relevo de baixa resolução
 // (tier de 500 m, z ≤ POOL_RELIEF_Z: nenhuma leitura do FABDEM nativo). Globo, 3D,
 // outras fontes de elevação, camadas do ⧉, XYZ personalizada, desenho, rotas e
 // "copiar URL das telhas" ficam desligados até alguém recarregar (applyPool, no fim).
@@ -4241,7 +4241,7 @@ function contaCamada(id) { try { contador?.select("LAYER", nomeCamada(id)); } ca
 // saldo nada é desligado.
 const POOL_OFF = '#mode-seg button:not([data-mode="2d"]), #seg-dem button, #btn-pencil, #draw-tools button, #btn-copy-tiles, #btn-copy-ptl, ' +
   '#ptl-sd, #ptl-k, #xyz-form input, #xyz-form button, #route-open, .layer-row.pool-off input, .layer-row.pool-off button';
-function poolNudge() { toast("Créditos públicos esgotados: recarregue pra religar"); }
+function poolNudge() { toast("Créditos da Abirutolândia esgotados: recarregue pra religar"); }
 function syncPoolUi() {
   document.body.classList.toggle("pool-empty", poolEmpty);
   for (const el of document.querySelectorAll(POOL_OFF)) el.disabled = poolEmpty;
