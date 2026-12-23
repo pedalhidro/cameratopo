@@ -4043,6 +4043,7 @@ function renderCost() {
     ? `<div class="fine">sem leitura do saldo no momento</div>`
     : "<ul>" +
       `<li>${left < 0 ? "saldo" : "restam"}: <b>${brl2(left)}</b>, pra todos os sites da Abirutolândia</li>` +
+      (poolState.rate > 0 ? `<li>uso estimado de todos os sites: ${brl2(poolState.rate)} por dia, até a medida de cada dia chegar</li>` : "") +
       (poolState.metered_to ? `<li>uso medido e descontado até ${dmy(poolState.metered_to)}</li>` : "") +
       "</ul>" +
       `<button type="button" id="cost-recharge">Recarregar com Pix</button>`;

@@ -9,7 +9,7 @@
 //       what to switch off when it is "empty", and switches it back on when it is not.
 //       onAlert({ level, text }) or onAlert(null), optional: what the alert says, each time it
 //       changes, for a site that also shows it somewhere of its own.
-//       onState(state), optional: every reading of the pool ({ balance, level, prices, … }),
+//       onState(state), optional: every reading of the pool ({ balance, level, prices, rate, … }),
 //       for a site that shows the balance, or prices a visit with the pool's price list
 //       (state.prices: reais per unit of use, by line: a request, a counted minute, a read).
 //   pool.open()         opens the recharge dialog
@@ -68,7 +68,7 @@
     });
 
     // ── The dialog ─────────────────────────────────────────────────────────────────────────
-    const balance = h('strong'), missing = h('p', { class: 'creditos-missing', hidden: true });
+    const balance = h('strong'), missing = h('p', { class: 'creditos-missing', hidden: true }), pace = h('p', { class: 'creditos-hint creditos-pace', hidden: true });
     const amount = h('input', { type: 'number', name: 'amount', id: 'creditos-amount', inputmode: 'decimal', step: '1', required: true, value: '20' });
     const email = h('input', { type: 'email', name: 'email', id: 'creditos-email', autocomplete: 'email', required: true, maxlength: '254' });
     const thanks = h('input', { type: 'text', name: 'thanks', id: 'creditos-thanks', maxlength: '40', autocomplete: 'off' });
@@ -99,9 +99,15 @@
       h('div', { class: 'creditos-head' }, h('h2', { id: 'creditos-title' }, 'Créditos públicos da Abirutolândia'), close),
       h('p', { class: 'creditos-balance' }, 'Saldo: ', balance), missing,
       h('p', { class: 'creditos-what' }, 'Os créditos públicos mantêm a Abirutolândia em operação contínua: pagam a nuvem destes sites abertos. Quem pode recarrega; todo mundo usa. Ninguém tem saldo próprio.'),
-      form, pay, done);
+      pace, form, pay, done);
 
-    const need = () => (state && state.level === 'empty' ? Math.ceil(-state.balance) : 0);
+    // How fast the pool is used (the service's estimate, reais a day), and how long the typed amount keeps it going.
+    const lasts = (hours) => (hours < 1.5 ? `${Math.max(1, Math.round(hours * 60))} minutos` : hours < 48 ? `${Math.round(hours)} horas` : `${(hours / 24).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} dias`);
+    function pacing() {
+      const rate = state && state.rate > 0 ? state.rate : 0, value = Number(amount.value);
+      pace.hidden = !rate;
+      if (rate) pace.textContent = `Uso estimado de todos os sites: ${money(rate)} por dia, corrigido quando a medida de cada dia chega.` + (value > 0 ? ` ${money(value)} pagam cerca de ${lasts(value / rate * 24)}.` : '');
+    }
     function show(next) {
       view = next;
       form.hidden = view !== 'form'; pay.hidden = view !== 'pay'; done.hidden = view !== 'done';
@@ -115,7 +121,7 @@
       const alert = shown ? `${level}|${barText.textContent}` : '';
       if (alert !== alerted) { alerted = alert; try { options.onAlert && options.onAlert(shown ? { level, text: barText.textContent } : null); } catch (e) { console.error(e); } }
       balance.textContent = state ? money(state.balance) : 'sem leitura';
-      const least = Math.max(state ? state.min || 5 : 5, need());
+      const least = state ? state.min || 5 : 5;
       amount.min = String(least); amount.max = String(state ? state.max || 1000 : 1000);
       const empty = !!state && state.level === 'empty';
       missing.hidden = !empty;
@@ -124,6 +130,7 @@
       const off = !!state && state.pix === false;
       submit.disabled = off;
       if (off) note('O Pix ainda não está ligado. Volte em breve.');
+      pacing();
     }
     function note(text) { formNote.textContent = text || ''; formNote.hidden = !text; }
     function set(next) {
@@ -194,7 +201,8 @@
       } catch (err) { note('Sem conexão. Tente de novo.'); }
       submit.disabled = !!state && state.pix === false; submit.textContent = 'Gerar Pix';
     });
-    quick.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { amount.value = b.dataset.v; note(''); } });
+    quick.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { amount.value = b.dataset.v; note(''); pacing(); } });
+    amount.addEventListener('input', pacing);
     copy.addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(code.value); } catch (e) { code.select(); document.execCommand && document.execCommand('copy'); }
       copy.textContent = 'Copiado'; setTimeout(() => { copy.textContent = 'Copiar código'; }, 2000);
@@ -207,6 +215,7 @@
       if (view === 'done' || (view === 'pay' && !charge)) show('form');
       paint();
       if (Number(amount.value) < Number(amount.min)) amount.value = amount.min;
+      pacing();
       if (!dialog.open) dialog.showModal();
       refresh();
     }

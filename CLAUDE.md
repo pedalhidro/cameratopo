@@ -353,7 +353,9 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   serviço mora no repo `atencao`, em `/pool`): `web/vendor/atencao/creditos.js`
   + `.css` são CÓPIAS do `client/` de lá — mude lá e copie. O widget lê o
   saldo, mostra o aviso (amarelo < R$ 50, vermelho < R$ 10) e o formulário de
-  Pix, e chama `applyPool(level)`. Saldo ≤ 0 (`"empty"`) → só o BÁSICO: mapa
+  Pix, e chama `applyPool(level)`. O saldo cai o dia todo: cada dia custa o uso
+  MEDIDO ou, enquanto a medida não chega, uma estimativa (`rate`, média dos
+  últimos dias medidos), e nunca fica negativo. Saldo zerado (`"empty"`) → só o BÁSICO: mapa
   2D, bases e relevo até o tier de 500 m (`POOL_RELIEF_Z`); globo, 3D, outras
   fontes, camadas do ⧉, XYZ, desenho e rotas ficam desligados (`POOL_OFF`,
   guardas `poolNudge()` em `setMode`/`setDrawMode`/…) e voltam NA HORA quando
