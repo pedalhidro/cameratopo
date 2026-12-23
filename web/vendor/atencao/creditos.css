@@ -1,5 +1,6 @@
-/* creditos — the alert and the recharge dialog of the pool of public credits (see creditos.js).
-   A site can move the alert with --creditos-bottom, or restyle .creditos-bar itself. */
+/* creditos — the alert, the balance badge and the recharge dialog of the pool of public credits
+   (see creditos.js). A site can move the alert with --creditos-bottom, or restyle .creditos-bar
+   itself; the badge takes the type and colour of where the site puts it. */
 .creditos-bar, .creditos-dialog {
   --creditos-ink: #191919; --creditos-ink-2: #5c5c5c; --creditos-surface: #ffffff; --creditos-line: rgba(0, 0, 0, .16);
   --creditos-accent: #1b64be; --creditos-accent-ink: #ffffff;
@@ -33,6 +34,17 @@
   .creditos-bar { flex-wrap: wrap; justify-content: flex-end; width: auto; transform: none; max-width: none; left: calc(12px + env(safe-area-inset-left, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); }
   .creditos-text { flex: 1 1 60%; }
 }
+
+/* The balance, where the site puts it: quiet, in the site's own type; the level shows on its edge. */
+.creditos-badge {
+  font: inherit; font-variant-numeric: tabular-nums; color: inherit; white-space: nowrap; cursor: pointer;
+  margin: 0; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--creditos-badge-line, currentColor); background: var(--creditos-badge-bg, transparent);
+}
+.creditos-badge[hidden] { display: none; }
+.creditos-badge-sum { font-weight: 700; }
+.creditos-badge[data-level="yellow"] { border-color: #b98600; box-shadow: inset 0 0 0 1px #b98600; }
+.creditos-badge[data-level="red"], .creditos-badge[data-level="empty"] { border-color: #b3261e; box-shadow: inset 0 0 0 1px #b3261e; }
+.creditos-badge:focus-visible { outline: 3px solid #6aabf1; outline-offset: 2px; }
 
 .creditos-dialog {
   box-sizing: border-box; width: min(420px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto;

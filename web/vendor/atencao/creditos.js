@@ -12,6 +12,10 @@
 //       onState(state), optional: every reading of the pool ({ balance, level, prices, rate, … }),
 //       for a site that shows the balance, or prices a visit with the pool's price list
 //       (state.prices: reais per unit of use, by line: a request, a counted minute, a read).
+//       badge, optional: an element (or a selector for one) of the site's own page where the
+//       widget puts the balance, "🪙 restam R$ 4,7543", as a button that opens the recharge
+//       dialog. The site says where it goes; it shows once the pool has been read. To leave only
+//       the sum where there is little room, hide .creditos-badge-word.
 //   pool.open()         opens the recharge dialog
 //   pool.refresh(true)  reads the pool again now, past the browser's copy: for a site whose
 //                       server has just told the pool what was used (state.live names the sites
@@ -72,6 +76,12 @@
       paint();
     });
 
+    // ── The badge: the balance, where the site wants it ───────────────────────────────────
+    const badgeSum = h('b', { class: 'creditos-badge-sum' });
+    const badge = h('button', { type: 'button', class: 'creditos-badge', hidden: true, title: 'Créditos públicos da Abirutolândia: recarregar com Pix' },
+      h('span', { class: 'creditos-badge-ico', 'aria-hidden': 'true' }, '🪙'), ' ', h('span', { class: 'creditos-badge-word' }, 'restam '), badgeSum);
+    badge.addEventListener('click', () => open());
+
     // ── The dialog ─────────────────────────────────────────────────────────────────────────
     const balance = h('strong'), missing = h('p', { class: 'creditos-missing', hidden: true }), pace = h('p', { class: 'creditos-hint creditos-pace', hidden: true });
     const amount = h('input', { type: 'number', name: 'amount', id: 'creditos-amount', inputmode: 'decimal', step: '1', required: true, value: '20' });
@@ -126,6 +136,11 @@
       const alert = shown ? `${level}|${barText.textContent}` : '';
       if (alert !== alerted) { alerted = alert; try { options.onAlert && options.onAlert(shown ? { level, text: barText.textContent } : null); } catch (e) { console.error(e); } }
       balance.textContent = state ? exact(state.balance) : 'sem leitura';
+      badge.hidden = !state;
+      if (state) {
+        badge.dataset.level = level; badgeSum.textContent = exact(state.balance);
+        badge.setAttribute('aria-label', `Créditos públicos da Abirutolândia: restam ${exact(state.balance)}. Recarregar com Pix.`);
+      }
       const least = state ? state.min || 5 : 5;
       amount.min = String(least); amount.max = String(state ? state.max || 1000 : 1000);
       const empty = !!state && state.level === 'empty';
@@ -227,6 +242,8 @@
 
     function mount() {
       document.body.append(bar, dialog);
+      const slot = typeof options.badge === 'string' ? document.querySelector(options.badge) : options.badge;
+      if (slot) slot.append(badge);
       paint();
       if (state) { told = state.level; try { options.onLevel && options.onLevel(told, state); } catch (e) { console.error(e); } seen(); }
       refresh();
@@ -242,7 +259,7 @@
     }
     if (document.body) mount(); else document.addEventListener('DOMContentLoaded', mount);
 
-    return { open, refresh, state: () => state, stop() { clearInterval(timer); clearTimeout(asking); bar.remove(); dialog.remove(); } };
+    return { open, refresh, state: () => state, stop() { clearInterval(timer); clearTimeout(asking); bar.remove(); dialog.remove(); badge.remove(); } };
   }
 
   window.Creditos = { start, cached };
