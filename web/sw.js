@@ -15,7 +15,7 @@
  */
 "use strict";
 
-const VERSION = "61";
+const VERSION = "62";
 const CACHE = `cameratopo-v${VERSION}`;
 
 const SHELL = [
@@ -26,6 +26,8 @@ const SHELL = [
   "vendor/leaflet/leaflet.js",
   "vendor/leaflet-rotate/leaflet-rotate.js",
   "vendor/atencao/atencao.js",
+  "vendor/atencao/creditos.js",
+  "vendor/atencao/creditos.css",
   // globo é o modo PADRÃO: o MapLibre carrega em toda abertura → no shell
   "vendor/maplibre-gl/maplibre-gl.js",
   "vendor/maplibre-gl/maplibre-gl.css",
