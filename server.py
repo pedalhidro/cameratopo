@@ -21,6 +21,8 @@ Endpoint:
                            lado (default 512, máx 1024). Mais = declividade mais
                            perto do nativo (mais textura), mais CPU/rede.
     GET /health            ok
+    POST /use              a página avisa que os tiles assentaram: o servidor informa
+                           o uso contado à caixa comum (créditos públicos; creditos.py)
 
 Sem auth (igual ao resto do projeto — restrinja na borda se precisar). Tiles são
 determinísticos por (z,x,y,querystring) → Cache-Control longo + ETag; ponha um
@@ -38,6 +40,7 @@ import urllib.request
 
 from flask import Flask, Response, g, jsonify, redirect, request, send_from_directory
 
+import creditos
 import ee_source
 import render
 
@@ -77,7 +80,7 @@ os.environ.setdefault("VSI_CACHE", "TRUE")
 # contaria o mesmo segundo até 8×. Um "relógio virtual" que anda 1/n com n
 # pedidos em voo dá a cada pedido a sua fatia; a soma das fatias = tempo
 # faturado exato (fora cold start e o arredondamento de 100 ms).
-_TIMED = ("/field/", "/terrain/", "/ee/", "/stats", "/fx", "/health")
+_TIMED = ("/field/", "/terrain/", "/ee/", "/stats", "/fx", "/health", "/use")
 _busy = {"n": 0, "v": 0.0, "t": time.monotonic(), "busy": 0.0,
          "log_t": time.monotonic(), "busy_logged": 0.0}
 _busy_lock = threading.Lock()
@@ -102,6 +105,8 @@ def _busy_advance(now):
 @app.before_request
 def _t0():
     g.t0 = time.perf_counter()
+    creditos.hit()     # todo pedido que chega aqui é uso (é o que o Cloud Run cobra)
+    creditos.nudge()   # e, de tempos em tempos, a caixa comum fica sabendo
     with _busy_lock:
         _busy_advance(time.monotonic())
         _busy["n"] += 1
@@ -124,6 +129,8 @@ def _busy_close():
 def _server_timing(resp):
     share = _busy_close()
     p = request.path
+    if getattr(g, "storage_src", None) == "r2":   # renderizou relevo fino: leu o armazém de elevação
+        creditos.fine()
     if p.endswith(".png") or p.startswith(_TIMED):
         wall = (time.perf_counter() - getattr(g, "t0", time.perf_counter())) * 1000.0
         st = (f'app;dur={share * 1000.0:.1f}, wall;dur={wall:.1f}, '
@@ -332,6 +339,17 @@ def _png_response(body, etag, max_age=None):
 @app.get("/health")
 def health():
     return jsonify(ok=True)
+
+
+@app.post("/use")
+def use():
+    """A página chama quando os tiles assentam (e ao sair): hora de informar à
+    caixa comum (créditos públicos da Abirutolândia) o uso contado até aqui —
+    DENTRO de um pedido, que é quando o Cloud Run dá CPU (creditos.py). Responde
+    se a caixa ficou em dia; a página então relê o saldo."""
+    resp = jsonify(sent=creditos.flush(wait=True, min_gap=creditos.USE_MIN_S))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 # ── UI navegável (opcional; o serviço continua sendo antes de tudo um tile

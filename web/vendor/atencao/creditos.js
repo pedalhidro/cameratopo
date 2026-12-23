@@ -13,6 +13,9 @@
 //       for a site that shows the balance, or prices a visit with the pool's price list
 //       (state.prices: reais per unit of use, by line: a request, a counted minute, a read).
 //   pool.open()         opens the recharge dialog
+//   pool.refresh(true)  reads the pool again now, past the browser's copy: for a site whose
+//                       server has just told the pool what was used (state.live names the sites
+//                       that do), so the balance it shows falls as the visit goes
 //   pool.state()        the last state read, or null
 //   Creditos.cached()   the last state this browser saw (up to a day old), or null: lets a
 //                       site decide at boot, before the network answers
@@ -141,9 +144,9 @@
       seen();
     }
     function seen() { try { options.onState && options.onState(state); } catch (e) { console.error(e); } }
-    async function refresh() {
+    async function refresh(fresh) {
       try {
-        const res = await fetch(endpoint + '/pool');
+        const res = await fetch(endpoint + '/pool', fresh === true ? { cache: 'reload' } : undefined);
         if (!res.ok) return;
         const next = await res.json();
         // Right after a payment is confirmed, a reading taken before it (a cached answer, or one

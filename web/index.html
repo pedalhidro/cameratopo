@@ -3895,9 +3895,9 @@ window.addEventListener("hashchange", () => {
 // ANTES do pedido (cache de borda da Cloudflare) não chegam ao servidor: sem
 // custo. Leitura com preço é só a do mosaico FABDEM de 30 m no R2 (src = r2):
 // tiers e DEM-SP (Cloud Storage) e o Earth Engine saem só pelo pedido.
-// É ESTIMATIVA: o saldo cai pelo uso MEDIDO de todos os sites (pedidos do Cloud
-// Run e leituras do R2), não por esta conta; o navegador não vê pedido abortado
-// (o servidor conta) nem os arquivos da própria página.
+// É ESTIMATIVA do lado do navegador: quem tira do saldo é o SERVIDOR, que conta
+// todo pedido que chega nele e informa a caixa ("uso ao vivo", mais abaixo); o
+// navegador não vê pedido abortado nem os arquivos da própria página.
 const COST = {
   // R$ por unidade: reserva pra quando o /pool ainda não foi lido. Em vigor: poolState.prices.
   price: { cameratopo: 0.0006, fabdem: 0.00675 },
@@ -3905,7 +3905,7 @@ const COST = {
   // prices.json do atencao (os exemplos do formulário de Pix) — mudar JUNTO
   readsPerFine: 2.7,
 };
-const COST_RE = /^\/(\d+\/\d+\/\d+\.png|field\/|terrain\/|ee\/|stats|fx|health)/;
+const COST_RE = /^\/(\d+\/\d+\/\d+\.png|field\/|terrain\/|ee\/|stats|fx|health|use)/;
 const costAcc = { n: 0, req: 0, fine: 0, fromCache: 0 };
 // Último saldo e preços vistos dos créditos públicos (creditos.js → poolSeen).
 let poolState = window.Creditos?.cached() ?? null;
@@ -3932,12 +3932,43 @@ function accountEntry(e) {
     costAcc.fromCache++;                           // não chegou ao servidor: sem custo
   } else {
     costAcc.req++; costPending[0]++;
+    if (u.pathname !== "/use") useSoon();   // o próprio aviso não pede outro
     // renderizou de verdade lendo o mosaico FABDEM no R2 (src = r2; tier/DEM-SP
     // mandam gcs, cache do servidor e EE não mandam nada): leituras com preço
     if (st.src && st.src.description === "r2") { costAcc.fine++; costPending[1]++; }
   }
   if (!costRaf) costRaf = requestAnimationFrame(renderCost);
 }
+
+// ── Uso ao vivo ──────────────────────────────────────────────────────────────
+// O SERVIDOR conta o uso (todo pedido que chega nele, de qualquer visita) e o
+// informa à caixa comum, que desconta na hora (creditos.py; /pool/use no
+// atencao). A página só diz QUANDO: tiles assentados → POST /use — o servidor
+// avisa a caixa DENTRO desse pedido, que é quando o Cloud Run dá CPU — e em
+// seguida relê o saldo, que já caiu. Um aviso por leva: USE_SETTLE depois do
+// último pedido (ou USE_MAX depois do primeiro, se os tiles não param), nunca
+// antes de USE_EVERY do aviso anterior, e só se a caixa já ouve este servidor
+// (`live.cameratopo` no /pool). Ao esconder a aba, o que falta vai por beacon.
+const USE_SETTLE = 3000, USE_MAX = 10000, USE_EVERY = 15000;
+let useTimer = 0, useAt = -Infinity, useFirst = 0, usePending = false;
+const useLive = () => !!poolState?.live?.cameratopo;
+function useSoon() {
+  const now = performance.now();
+  if (!usePending) { usePending = true; useFirst = now; }
+  if (!useLive()) return;
+  clearTimeout(useTimer);
+  useTimer = setTimeout(useNow, Math.max(0, Math.max(Math.min(now + USE_SETTLE, useFirst + USE_MAX), useAt + USE_EVERY) - now));
+}
+function useNow() {
+  if (!usePending || !useLive()) return;
+  usePending = false; useTimer = 0; useAt = performance.now();
+  fetch("/use", { method: "POST", keepalive: true }).then((r) => { if (r.ok) creditos?.refresh(true); }).catch(() => { /* fica pro próximo */ });
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "hidden" || !usePending || !useLive() || !navigator.sendBeacon) return;
+  clearTimeout(useTimer); usePending = false; useAt = performance.now();
+  navigator.sendBeacon("/use");
+});
 
 // Acumulado NESTE navegador: [pedidos, tiles de relevo fino] por dia local, em
 // localStorage — o preço entra na exibição. Só conveniência por navegador: pode
@@ -4008,6 +4039,7 @@ function loadBilling() {
 const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL",
   minimumFractionDigits: v < 1 ? 4 : 2, maximumFractionDigits: v < 1 ? 4 : 2 });
 const brl2 = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const hm = (iso) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 function renderCost() {
   costRaf = 0;
   const pill = document.getElementById("cost-pill");
@@ -4044,6 +4076,8 @@ function renderCost() {
     : "<ul>" +
       `<li>${left < 0 ? "saldo" : "restam"}: <b>${brl2(left)}</b>, pra todos os sites da Abirutolândia</li>` +
       (poolState.rate > 0 ? `<li>uso estimado de todos os sites: ${brl2(poolState.rate)} por dia, até a medida de cada dia chegar</li>` : "") +
+      (useLive() ? `<li>a Câmera Topográfica sai pelo uso real, que o servidor informa (último aviso às ${hm(poolState.live.cameratopo.at)})` +
+        (poolState.live.cameratopo.share > 0 ? `; na estimativa ela pesa ${brl2(poolState.live.cameratopo.share)} por dia` : "") + "</li>" : "") +
       (poolState.metered_to ? `<li>uso medido e descontado até ${dmy(poolState.metered_to)}</li>` : "") +
       "</ul>" +
       `<button type="button" id="cost-recharge">Recarregar com Pix</button>`;
@@ -4065,8 +4099,11 @@ function renderCost() {
     `<div class="lt">Serviço inteiro (todos os usuários)</div>` + coll +
     `<div class="fine" style="margin-top:6px">Os preços são os dos créditos públicos: custo de nuvem medido mais uma margem de segurança ` +
     `(<a href="https://atencao.pedalhidrografi.co/ensaio" target="_blank" rel="noopener">tabela e medidas</a>). ` +
-    `É uma estimativa: o saldo cai pelo uso MEDIDO de todos os sites, não por esta conta. ` +
-    `Earth Engine, pedidos cancelados e os arquivos da própria página não entram.</div>`;
+    (useLive()
+      ? `O servidor conta os pedidos e as leituras de todas as visitas e desconta do saldo em segundos; a medida de cada dia corrige depois. ` +
+        `Esta conta, do navegador, não vê pedidos cancelados nem os arquivos da página (o servidor conta). O processamento do Earth Engine não entra.`
+      : `É uma estimativa: o saldo cai pelo uso estimado de todos os sites, corrigido pela medida de cada dia, não por esta conta. ` +
+        `Earth Engine, pedidos cancelados e os arquivos da própria página não entram.`) + `</div>`;
   if (html !== costHtml) { costHtml = html; pop.innerHTML = html; }
 }
 map.addControl(new (L.Control.extend({
@@ -4306,6 +4343,7 @@ function poolAlert(a) {
 // sessão passa a usar os preços em vigor (poolState, lá no estimador de custo).
 function poolSeen(st) {
   poolState = st;
+  if (usePending && useLive() && !useTimer) useSoon();   // uso de antes de saber que a caixa ouve o servidor
   if (st && Number.isFinite(st.balance)) $("btn-creditos").textContent = `🪙 Créditos da Abirutolândia: ${brl2(st.balance)}`;
   renderCost();
 }

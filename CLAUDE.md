@@ -19,6 +19,9 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   do gunicorn) NÃO é renderizado → 499 no-store: tile cancelado (pan, camada
   trocada) enchia a fila de render inútil na frente dos tiles que importam.
 - `render.py` — leitura de COG (rio-tiler//vsicurl) + declividade + paleta.
+- `creditos.py` — **uso ao vivo** → créditos públicos (ver "Gotchas de infra"):
+  conta todo pedido que chega ao servidor e os tiles de relevo fino
+  renderizados, e informa os totais à caixa comum (`POST /pool/use` do atencao).
 - `ee_source.py` — fonte `dem=ee`: a MESMA composição como expressão Earth
   Engine (getMapId + proxy dos PNGs; a referência canônica rodando de verdade).
   Auth por ADC — **nenhum segredo no repo**: no Cloud Run, deploy com
@@ -336,9 +339,9 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   (after_request) e põe `src;desc="r2|gcs"` quando RENDERIZA (hit de cache não
   manda) — `_storage_src`, mesma regra de tier do render; só `r2` (mosaico
   FABDEM de 30 m) tem preço por leitura. Cache do navegador e da borda da
-  Cloudflare não chegam ao servidor: sem custo. É estimativa: o saldo cai pelo
-  uso MEDIDO de todos os sites, e o navegador não vê pedido abortado nem os
-  arquivos da própria página. Acumulado por navegador em localStorage
+  Cloudflare não chegam ao servidor: sem custo. É a conta do NAVEGADOR: quem tira
+  do saldo é o servidor (uso ao vivo, abaixo), e o navegador não vê pedido
+  abortado nem os arquivos da própria página. Acumulado por navegador em localStorage
   (`cameratopo-uso-v1`: [pedidos, tiles finos] por dia; o preço entra na
   exibição). O mesmo cartão mostra o saldo dos créditos (com "Recarregar com
   Pix") e o custo REAL do serviço inteiro (líquido das franquias, sem margem),
@@ -355,7 +358,8 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   saldo, mostra o aviso (amarelo < R$ 50, vermelho < R$ 10) e o formulário de
   Pix, e chama `applyPool(level)`. O saldo cai o dia todo: cada dia custa o uso
   MEDIDO ou, enquanto a medida não chega, uma estimativa (`rate`, média dos
-  últimos dias medidos), e nunca fica negativo. Saldo zerado (`"empty"`) → só o BÁSICO: mapa
+  últimos dias medidos) — menos a parte da Câmera Topográfica, que sai pelo uso
+  que o servidor informa ao vivo —, e nunca fica negativo. Saldo zerado (`"empty"`) → só o BÁSICO: mapa
   2D, bases e relevo até o tier de 500 m (`POOL_RELIEF_Z`); globo, 3D, outras
   fontes, camadas do ⧉, XYZ, desenho e rotas ficam desligados (`POOL_OFF`,
   guardas `poolNudge()` em `setMode`/`setDrawMode`/…) e voltam NA HORA quando
@@ -363,6 +367,30 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   `readHash()` (TDZ: `reliefOpts` e `syncEeLayers` os leem no boot); o hash
   guarda o modo/fonte que a pessoa QUERIA. Sem leitura do saldo nada é
   desligado. O limite é só na página: o servidor ainda atende pedido direto.
+- **Uso ao vivo** (`creditos.py`): o servidor conta TODO pedido que chega nele
+  (`hit()` no before_request — é o que o Cloud Run cobra) e, deles, os que
+  renderizaram relevo fino (`fine()` quando `g.storage_src == "r2"`), e manda os
+  TOTAIS desde que o processo subiu, com um `ID` aleatório do processo, ao
+  `POST /pool/use` do atencao. Lá só o que é novo é descontado (aviso repetido,
+  atrasado ou perdido não duplica nem some), e a partir do 1º aviso as linhas
+  `cameratopo` e `fabdem` saem da estimativa diária da caixa. Autenticação SEM
+  segredo: token de identidade da SA `cameratopo-ee@` pego no servidor de
+  metadados (audiência = a URL da caixa); a caixa confere assinatura do Google
+  e o e-mail (`METER_CAMERATOPO` no `wrangler.toml` de lá) — trocou a SA do
+  deploy, troque lá. **O Cloud Run só dá CPU durante um pedido**: timer não
+  serve. O aviso sai (a) numa thread a cada pedido, se passou `FLUSH_S` (15 s)
+  do último; (b) dentro do `POST /use`, que a PÁGINA chama `USE_SETTLE` (3 s)
+  depois do último tile (no máx. 1×/15 s, só se o `/pool` traz
+  `live.cameratopo`; ao esconder a aba vai por `sendBeacon`) e em seguida relê
+  o saldo (`creditos.refresh(true)`) — é isso que faz o rodapé cair durante a
+  sessão; (c) no `atexit`, se der tempo. `USE_MIN_S` (2 s, servidor) tem que ser
+  MENOR que `USE_SETTLE` (página). Falha de aviso nunca atrasa nem derruba tile
+  (timeout 3 s, erro engolido, log JSON "cameratopo pool report failed" 1×/min).
+  Fora do Cloud Run (sem `K_SERVICE`) fica desligado; `CAMERATOPO_POOL=off`
+  desliga lá. Com mais de um worker do gunicorn (hoje 1) cada processo teria o
+  seu `ID` — funciona, desde que sem `--preload`. Testes: `test/live.test.mjs`
+  do atencao (o servidor de verdade roda com `CAMERATOPO_PYTHON=<python com os
+  requirements>`).
 - **Capacidade: `--max-instances 10`.** Com 4 × concurrency 40 = 160 pedidos
   em voo, uma única vista retina em z7 (~144 tiles lentos de mosaico) batia o
   teto e o Cloud Run respondia **429** (10–21% dos tiles nos logs). Sem
@@ -380,7 +408,8 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
 - **O Worker da Cloudflare reescreve `/` → `/index.html`** (mesma convenção do
   amora) e o proxy TEM que apontar pro host `*.run.app` (Cloud Run dá 404 com
   Host customizado). Por isso `index()` está registrado nos DOIS paths.
-- `.env`/segredos: não há — o serviço é read-only sobre COGs públicos.
+- `.env`/segredos: não há — o serviço é read-only sobre COGs públicos (o aviso
+  de uso à caixa comum se autentica com a identidade da própria SA).
 
 ## Verificar antes de terminar
 
