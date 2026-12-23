@@ -389,8 +389,17 @@
     -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
     border: 1px solid var(--panel-line);
   }
+  /* sem espaço pros rótulos (tela estreita ou celular deitado): só "≈ R$ … · 🪙 R$ …";
+     e a pílula nunca passa da borda (escala à esquerda), nem com saldo de muitos dígitos */
+  @media (max-width: 900px), (max-height: 500px) {
+    .ct-cost .cl { display: none; }
+    .ct-cost { max-width: calc(100vw - 122px - var(--sal) - var(--sar)); overflow: hidden; text-overflow: ellipsis; }
+  }
+  @media (max-width: 540px) {   /* celular em pé: os dois valores cabem inteiros até em 360 px */
+    .ct-cost { margin-left: 6px; padding-left: 8px; padding-right: 8px; max-width: calc(100vw - 116px - var(--sal) - var(--sar)); }
+  }
   #cost-pop {
-    position: absolute; left: calc(12px + var(--sal)); bottom: calc(44px + var(--sab)); z-index: 1100; width: 300px; max-width: calc(100vw - 24px);
+    position: absolute; left: calc(12px + var(--sal)); bottom: calc(44px + var(--sab)); z-index: 1110; width: 300px; max-width: calc(100vw - 24px);   /* acima do aviso dos créditos (1100): quem abriu o cartão quer lê-lo */
     padding: 10px 12px; border-radius: 12px; font-size: 11.5px; line-height: 1.5;
     background: var(--panel-bg); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
     border: 1px solid var(--panel-line); box-shadow: var(--panel-shadow); color: var(--panel-fg);
@@ -400,6 +409,11 @@
   #cost-pop ul { margin: 6px 0; padding-left: 16px; }
   #cost-pop .fine { font-size: 10px; color: var(--panel-muted); }
   #cost-pop .lt { font-size: 11px; font-weight: 700; margin-top: 8px; }
+  #cost-pop a { color: inherit; }   /* o azul padrão some no tema escuro */
+  #cost-recharge {
+    font: 600 11.5px/1.3 inherit; min-height: 32px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    color: var(--panel-fg); background: transparent; border: 1px solid var(--panel-line);
+  }
   #cost-pop { max-height: calc(100vh - 120px); max-height: calc(100dvh - 120px - var(--sat) - var(--sab)); overflow-y: auto; }
   body.immersive .ct-cost, body.immersive #cost-pop { display: none; }
 
@@ -623,11 +637,9 @@
     .modal-card { padding-bottom: calc(14px + var(--sab)); }
     /* folha aberta cobre o painel do 3D (que ficaria por cima dela) */
     body.sheet-open #ctl3d { display: none; }
-    /* sem espaço pro rótulo inteiro: só "≈ R$ …" */
-    .ct-cost .cl { display: none; }
   }
-  @media (max-width: 420px) {
-    .ct-wordmark { display: none; }   /* escala + custo já enchem a linha */
+  @media (max-width: 540px) {
+    .ct-wordmark { display: none; }   /* escala + custo e créditos já enchem a linha */
   }
 
   /* Celular DEITADO (iPhone: 844×390): sem isto caía no layout de desktop — o
@@ -714,7 +726,7 @@
   </div>
 </div>
 <button type="button" id="update-banner" hidden>Nova versão — toque para recarregar</button>
-<div id="cost-pop" hidden role="dialog" aria-label="Custo estimado desta sessão"></div>
+<div id="cost-pop" hidden role="dialog" aria-label="Custo estimado desta sessão e créditos públicos"></div>
 <div id="coord-menu" hidden role="menu" aria-label="Coordenadas deste ponto">
   <div class="cm-ll"></div>
   <button type="button" role="menuitem">⧉ Copiar coordenadas</button>
@@ -3871,37 +3883,36 @@ window.addEventListener("hashchange", () => {
   else { syncModeUi(); applyMode3d(); }
 });
 
-// ── Estimador de custo desta sessão (R$) ───────────────────────────────────
-// Quanto ESTA aba custou ao coletivo. O servidor carimba cada resposta de
-// tile/API com `Server-Timing: app;dur=<ms>, at;desc=<epoch ms>` (server.py;
-// `app` = a PARCELA do pedido no tempo faturável da instância, já dividida
-// pelos pedidos simultâneos); aqui cada PerformanceResourceTiming é precificada:
-//   parcela de servidor × (vCPU + GiB do deploy) + tarifa por pedido (Cloud Run +
-//   Worker da Cloudflare) + saída de dados + leituras no R2 (tile renderizado)
-// × COST.safety. Cache do navegador (transferSize 0) = grátis; resposta gerada
-// muito ANTES do pedido = cache de borda da Cloudflare (só o Worker cobra).
-// Preços de TABELA em USD do Cloud Billing Catalog (Cloud Run 152E-C115-5142,
-// southamerica-east1 = Tier 2, cobrança por requisição), lidos em 2026-09-25;
-// sem as franquias grátis (conservador). Earth Engine NÃO entra. Câmbio: /fx
-// (PTAX venda do BCB). Subestima pedido abortado (o servidor renderiza mesmo
-// assim e o navegador não registra) — parte do que o fator 2× cobre.
+// ── Custo desta sessão (R$), nos preços dos créditos públicos ──────────────
+// Quanto ESTA aba tirou dos créditos públicos da Abirutolândia, pela MESMA
+// tabela que debita a caixa comum (repo atencao, prices.json; chega pelo /pool
+// no campo `prices` — ver poolSeen):
+//   pedidos que chegaram ao servidor × preço do pedido ("cameratopo")
+//   + leituras do armazém de elevação × preço da leitura ("fabdem")
+// O servidor carimba cada resposta de tile/API com `Server-Timing: app;dur=<ms>,
+// at;desc=<epoch ms>` e, quando RENDERIZA lendo DEM, `src;desc="r2|gcs"`
+// (server.py). Cache do navegador (transferSize 0) e resposta gerada muito
+// ANTES do pedido (cache de borda da Cloudflare) não chegam ao servidor: sem
+// custo. Leitura com preço é só a do mosaico FABDEM de 30 m no R2 (src = r2):
+// tiers e DEM-SP (Cloud Storage) e o Earth Engine saem só pelo pedido.
+// É ESTIMATIVA: o saldo cai pelo uso MEDIDO de todos os sites (pedidos do Cloud
+// Run e leituras do R2), não por esta conta; o navegador não vê pedido abortado
+// (o servidor conta) nem os arquivos da própria página.
 const COST = {
-  vcpu: 2, memGib: 1,                 // = deploy (--cpu 2 --memory 1Gi) — mudar JUNTO
-  cpuPerVcpuS: 0.0000336,             // US$/vCPU·s
-  memPerGibS: 0.0000035,              // US$/GiB·s
-  runPerRequest: 0.40e-6,             // US$/pedido Cloud Run
-  cfPerRequest: 0.30e-6,              // US$/pedido Worker (plano pago)
-  readsPerRender: 4,                  // ~leituras (range) de DEM por tile renderizado
-  readUsd: { r2: 0.36e-6,             // R2 classe B (FABDEM 30 m)
-             gcs: 0.40e-6 },          // Cloud Storage classe B (tiers 500 m/90 m, DEM-SP) — medido na fatura
-  egressPerGib: 0.12,                 // US$/GiB internet América do Sul → América do Sul
-  safety: 3,                          // segurança: o que o navegador não vê (startup, abortados…)
-  market: 10,                         // valor de MERCADO: um app comercial cobra ~10× o custo (margem ~90%)
+  // R$ por unidade: reserva pra quando o /pool ainda não foi lido. Em vigor: poolState.prices.
+  price: { cameratopo: 0.0006, fabdem: 0.00675 },
+  // leituras do armazém por tile de relevo fino = `assume.cameratopo.reads` do
+  // prices.json do atencao (os exemplos do formulário de Pix) — mudar JUNTO
+  readsPerFine: 2.7,
 };
-const COST_MULT = COST.safety * COST.market;   // ×30 nas estimativas
 const COST_RE = /^\/(\d+\/\d+\/\d+\.png|field\/|terrain\/|ee\/|stats|fx|health)/;
-const costAcc = { usd: 0, n: 0, rendered: 0, fromCache: 0, serverS: 0, bytes: 0, reads: {} };
-let fxRate = null, fxDate = null, fxSource = "", clockSkew = null, costRaf = 0;
+const costAcc = { n: 0, req: 0, fine: 0, fromCache: 0 };
+// Último saldo e preços vistos dos créditos públicos (creditos.js → poolSeen).
+let poolState = window.Creditos?.cached() ?? null;
+const poolPrice = (id) => { const v = poolState?.prices?.[id]; return Number.isFinite(v) && v >= 0 ? v : COST.price[id]; };
+// pedidos ao servidor e tiles de relevo fino → R$
+const useCost = (req, fine) => req * poolPrice("cameratopo") + fine * COST.readsPerFine * poolPrice("fabdem");
+let fxRate = null, fxDate = null, fxSource = "", clockSkew = null, costRaf = 0, costHtml = "";
 function accountEntry(e) {
   let u;
   try { u = new URL(e.name); } catch (err) { return; }
@@ -3916,44 +3927,35 @@ function accountEntry(e) {
     clockSkew = clockSkew === null ? sk : Math.min(clockSkew, sk);
   }
   costAcc.n++;
-  let usd = 0;
-  if (e.transferSize === 0 && e.decodedBodySize > 0) {
-    costAcc.fromCache++;                           // cache do navegador: grátis
-  } else if (!st.app || (Number.isFinite(at) && localAt - at - (clockSkew || 0) > 30000)) {
-    costAcc.fromCache++; usd += COST.cfPerRequest; // borda da Cloudflare
+  if ((e.transferSize === 0 && e.decodedBodySize > 0)                                   // cache do navegador
+      || !st.app || (Number.isFinite(at) && localAt - at - (clockSkew || 0) > 30000)) {  // borda da Cloudflare
+    costAcc.fromCache++;                           // não chegou ao servidor: sem custo
   } else {
-    const sec = st.app.duration / 1000, bytes = e.transferSize || e.encodedBodySize || 0;
-    usd += sec * (COST.vcpu * COST.cpuPerVcpuS + COST.memGib * COST.memPerGibS)
-         + COST.runPerRequest + COST.cfPerRequest + (bytes / 2 ** 30) * COST.egressPerGib;
-    costAcc.serverS += sec; costAcc.bytes += bytes;
-    // renderizou de verdade e leu DEM: o servidor diz DE ONDE (src = r2|gcs —
-    // mosaico FABDEM no R2, tiers e DEM-SP no Cloud Storage; cache/EE não manda)
-    const src = st.src && st.src.description;
-    if (src && COST.readUsd[src] !== undefined) {
-      usd += COST.readsPerRender * COST.readUsd[src];
-      costAcc.rendered++; costAcc.reads[src] = (costAcc.reads[src] || 0) + COST.readsPerRender;
-    }
+    costAcc.req++; costPending[0]++;
+    // renderizou de verdade lendo o mosaico FABDEM no R2 (src = r2; tier/DEM-SP
+    // mandam gcs, cache do servidor e EE não mandam nada): leituras com preço
+    if (st.src && st.src.description === "r2") { costAcc.fine++; costPending[1]++; }
   }
-  costAcc.usd += usd;
-  costPending += usd;
   if (!costRaf) costRaf = requestAnimationFrame(renderCost);
 }
 
-// Acumulado NESTE navegador: USD crus (sem fator/câmbio — aplicados na
-// exibição) por dia local, em localStorage. Só conveniência por navegador: pode
+// Acumulado NESTE navegador: [pedidos, tiles de relevo fino] por dia local, em
+// localStorage — o preço entra na exibição. Só conveniência por navegador: pode
 // sumir (aba anônima, limpeza) e cada aba soma só o próprio delta.
-const COST_KEY = "cameratopo-cost-v1";
-let costPending = 0;
+const COST_KEY = "cameratopo-uso-v1";
+try { localStorage.removeItem("cameratopo-cost-v1"); } catch (e) { /* modelo antigo (USD cru de outra conta): não converte */ }
+const costPending = [0, 0];
 const dayKey = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function readCostStore() {
-  try { return JSON.parse(localStorage.getItem(COST_KEY)) || { d: {} }; } catch (e) { return { d: {} }; }
+  try { const st = JSON.parse(localStorage.getItem(COST_KEY)); return st && typeof st.d === "object" && st.d ? st : { d: {} }; } catch (e) { return { d: {} }; }
 }
+const costDay = (v) => (Array.isArray(v) ? [Number(v[0]) || 0, Number(v[1]) || 0] : [0, 0]);
 function flushCostStore() {
-  if (!costPending) return;
-  const st = readCostStore(), k = dayKey();
-  st.d[k] = (st.d[k] || 0) + costPending;
-  costPending = 0;
+  if (!costPending[0]) return;
+  const st = readCostStore(), k = dayKey(), d = costDay(st.d[k]);
+  st.d[k] = [d[0] + costPending[0], d[1] + costPending[1]];
+  costPending[0] = costPending[1] = 0;
   try { localStorage.setItem(COST_KEY, JSON.stringify(st)); } catch (e) { /* sem storage: fica só a sessão */ }
 }
 setInterval(flushCostStore, 3000);
@@ -3961,14 +3963,16 @@ addEventListener("pagehide", flushCostStore);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushCostStore(); });
 function browserTotals() {
   const days = readCostStore().d, today = dayKey();
-  days[today] = (days[today] || 0) + costPending;
   const cut = dayKey(new Date(Date.now() - 6 * 86400000));   // hoje + 6 dias antes
-  let all = 0, d7 = 0, first = null;
+  const all = [...costPending], d7 = [...costPending];
+  let first = costPending[0] ? today : null;
   for (const [k, v] of Object.entries(days)) {
-    all += v; if (k >= cut) d7 += v;
+    const d = costDay(v);
+    all[0] += d[0]; all[1] += d[1];
+    if (k >= cut) { d7[0] += d[0]; d7[1] += d[1]; }
     if (!first || k < first) first = k;
   }
-  return { all, d7, first };
+  return { all: useCost(...all), d7: useCost(...d7), first };
 }
 // Serviço inteiro (todos os usuários): custo REAL pago, não estimativa — do
 // painel gastos-nuvem (danlessa/gastos-nuvem, JSON público com CORS `*`,
@@ -4003,18 +4007,23 @@ function loadBilling() {
 }
 const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL",
   minimumFractionDigits: v < 1 ? 4 : 2, maximumFractionDigits: v < 1 ? 4 : 2 });
+const brl2 = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 function renderCost() {
   costRaf = 0;
   const pill = document.getElementById("cost-pill");
   if (!pill) return;
-  const rate = fxRate || 5.18;
-  const est = (usd) => brl(usd * COST_MULT * rate);     // estimativa: ×segurança ×mercado, em R$
-  const total = costAcc.usd * COST_MULT * rate;
-  pill.innerHTML = `<span class="cl">custo desta sessão </span>≈ ${brl(total)}`;
+  const total = useCost(costAcc.req, costAcc.fine);
+  const left = poolState && Number.isFinite(poolState.balance) ? poolState.balance : null;
+  // no celular só os números: "≈ R$ 0,0026 · 🪙 R$ 12,34" (.cl some)
+  pill.innerHTML = `<span class="cl">custo desta sessão </span>≈ ${brl(total)}` +
+    (left === null ? "" : ` · 🪙 <span class="cl">${left < 0 ? "saldo" : "restam"} </span><span id="cost-left">${brl2(left)}</span>`);
   const pop = document.getElementById("cost-pop");
   if (pop.hidden) return;
+  const rate = fxRate || 5.18;
   const fmt = (n, d = 1) => n.toLocaleString("pt-BR", { maximumFractionDigits: d });
   const dmy = (iso) => (iso ? iso.split("-").reverse().join("/") : "—");
+  const unit = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 4, maximumFractionDigits: 5 });
+  const pr = poolPrice("cameratopo"), pf = poolPrice("fabdem"), reads = costAcc.fine * COST.readsPerFine;
   const bt = browserTotals();
   let coll = `<div class="fine">indisponível no momento</div>`;
   if (billing && billing.ok) {
@@ -4023,38 +4032,48 @@ function renderCost() {
       "<ul>" +
       billing.uses.map((u) => `<li>${u.label}: <b>${cv(u.d7)}</b> nos últimos 7 dias · ${cv(u.all)} desde ${dmy(u.first)}</li>`).join("") +
       "</ul>" +
-      `<div class="fine">Custo REAL pago (líquido das franquias grátis, sem fatores), do painel ` +
+      `<div class="fine">Custo REAL pago (líquido das franquias grátis, sem margem), do painel ` +
       `<a href="https://abiru.to/gastos-nuvem/" target="_blank" rel="noopener">gastos-nuvem</a> — ` +
-      `dados até ${dmy(billing.last)}; o último dia é parcial.</div>`;
+      `dados até ${dmy(billing.last)}; o último dia é parcial. US$ 1 = R$ ${rate.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ` +
+      `${fxSource === "PTAX/BCB" ? `(PTAX/BCB, ${dmy(fxDate)})` : "(câmbio aproximado — BCB indisponível)"}.</div>`;
   } else if (!billing) {
     coll = `<div class="fine">carregando…</div>`;
   }
-  pop.innerHTML =
-    `<div class="fine">Custo pro coletivo · estimativas ×${COST_MULT} (segurança ×${COST.safety} · valor de mercado ×${COST.market}: margem de ~90% de apps)</div>` +
+  const pool = left === null
+    ? `<div class="fine">sem leitura do saldo no momento</div>`
+    : "<ul>" +
+      `<li>${left < 0 ? "saldo" : "restam"}: <b>${brl2(left)}</b>, pra todos os sites da Abirutolândia</li>` +
+      (poolState.metered_to ? `<li>uso medido e descontado até ${dmy(poolState.metered_to)}</li>` : "") +
+      "</ul>" +
+      `<button type="button" id="cost-recharge">Recarregar com Pix</button>`;
+  const html =
+    `<div class="fine">Quanto esta sessão tirou dos créditos públicos da Abirutolândia</div>` +
     `<div class="big">${brl(total)}</div>` +
-    `<div class="fine">esta sessão (esta aba)</div>` +
+    `<div class="fine">esta sessão (esta aba), nos preços dos créditos</div>` +
     "<ul>" +
-    `<li>${costAcc.n} pedidos · ${costAcc.rendered} tiles renderizados · ${costAcc.fromCache} de cache</li>` +
-    `<li>${fmt(costAcc.serverS)} s de instância faturada (${COST.vcpu} vCPU + ${COST.memGib} GiB) · ${fmt(costAcc.bytes / 1e6)} MB</li>` +
-    `<li>~${(costAcc.reads.r2 || 0) + (costAcc.reads.gcs || 0)} leituras de DEM: ${costAcc.reads.r2 || 0} no R2 (FABDEM 30 m) · ${costAcc.reads.gcs || 0} no Cloud Storage (tiers 500 m/90 m, DEM-SP)</li>` +
+    `<li>pedidos ao servidor: ${costAcc.req} × ${unit(pr)} = <b>${brl(costAcc.req * pr)}</b></li>` +
+    `<li>leituras do armazém de elevação: ~${fmt(reads, 0)} (tiles de relevo fino: ${costAcc.fine} × ${fmt(COST.readsPerFine)}) × ${unit(pf)} = <b>${brl(reads * pf)}</b></li>` +
+    `<li>respostas de cache, sem custo: ${costAcc.fromCache}</li>` +
     "</ul>" +
+    `<div class="lt">Créditos públicos</div>` + pool +
     `<div class="lt">Neste navegador</div>` +
     "<ul>" +
-    `<li>últimos 7 dias: <b>${est(bt.d7)}</b></li>` +
-    `<li>desde ${dmy(bt.first)}: <b>${est(bt.all)}</b></li>` +
+    `<li>últimos 7 dias: <b>${brl(bt.d7)}</b></li>` +
+    `<li>desde ${dmy(bt.first)}: <b>${brl(bt.all)}</b></li>` +
     "</ul>" +
     `<div class="lt">Serviço inteiro (todos os usuários)</div>` + coll +
-    `<div class="fine" style="margin-top:6px">US$ 1 = R$ ${rate.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ` +
-    `${fxSource === "PTAX/BCB" ? `(PTAX/BCB, ${dmy(fxDate)})` : "(câmbio aproximado — BCB indisponível)"}. ` +
-    `Estimativas: preços de tabela do Cloud Run (São Paulo, por requisição) + Cloudflare Worker + leituras no R2/Cloud Storage, ` +
-    `sem franquias grátis. Earth Engine e custos compartilhados do projeto não incluídos.</div>`;
+    `<div class="fine" style="margin-top:6px">Os preços são os dos créditos públicos: custo de nuvem medido mais uma margem de segurança ` +
+    `(<a href="https://atencao.pedalhidrografi.co/ensaio" target="_blank" rel="noopener">tabela e medidas</a>). ` +
+    `É uma estimativa: o saldo cai pelo uso MEDIDO de todos os sites, não por esta conta. ` +
+    `Earth Engine, pedidos cancelados e os arquivos da própria página não entram.</div>`;
+  if (html !== costHtml) { costHtml = html; pop.innerHTML = html; }
 }
 map.addControl(new (L.Control.extend({
   options: { position: "bottomleft" },
   onAdd() {
     const b = L.DomUtil.create("button", "ct-cost");
     b.id = "cost-pill"; b.type = "button";
-    b.title = "Custo estimado desta sessão — toque pra detalhes";
+    b.title = "Custo estimado desta sessão e créditos públicos que restam — toque pra detalhes";
     b.innerHTML = '<span class="cl">custo desta sessão </span>≈ …';
     L.DomEvent.disableClickPropagation(b);
     L.DomEvent.on(b, "click", () => {
@@ -4066,6 +4085,12 @@ map.addControl(new (L.Control.extend({
     return b;
   },
 }))());
+// O cartão é redesenhado a cada leva de pedidos: um só ouvinte, no próprio cartão.
+document.getElementById("cost-pop").addEventListener("click", (e) => {
+  if (!e.target.closest("#cost-recharge")) return;
+  document.getElementById("cost-pop").hidden = true;
+  creditos?.open();
+});
 if ("PerformanceObserver" in window) {
   try {
     new PerformanceObserver((list) => list.getEntries().forEach(accountEntry))
@@ -4276,7 +4301,14 @@ function poolAlert(a) {
     if (a) { n.dataset.level = a.level; n.textContent = `⚠ ${a.text} Recarregar com Pix ›`; }
   }
 }
-const creditos = window.Creditos?.start({ onLevel: applyPool, onAlert: poolAlert });
+// Cada leitura do saldo: o rodapé e o botão do painel dizem quanto resta, e o custo da
+// sessão passa a usar os preços em vigor (poolState, lá no estimador de custo).
+function poolSeen(st) {
+  poolState = st;
+  if (st && Number.isFinite(st.balance)) $("btn-creditos").textContent = `🪙 Créditos da Abirutolândia: ${brl2(st.balance)}`;
+  renderCost();
+}
+const creditos = window.Creditos?.start({ onLevel: applyPool, onAlert: poolAlert, onState: poolSeen });
 for (const n of document.querySelectorAll(".pool-note")) n.addEventListener("click", () => creditos?.open());
 syncPoolUi();
 $("btn-creditos").addEventListener("click", () => creditos?.open());

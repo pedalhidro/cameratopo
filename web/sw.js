@@ -15,7 +15,7 @@
  */
 "use strict";
 
-const VERSION = "63";
+const VERSION = "64";
 const CACHE = `cameratopo-v${VERSION}`;
 
 const SHELL = [

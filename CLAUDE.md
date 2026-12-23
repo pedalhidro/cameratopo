@@ -324,24 +324,30 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   `import rasterio` quebra, o worker do gunicorn nunca sobe e o Cloud Run
   responde 503 em tudo — com o serviço parecendo `Ready` (o master do gunicorn
   passa no probe TCP). Foi a causa do serviço nunca ter servido um tile.
-- **Estimador de custo da UI** (pílula "custo desta sessão ≈ R$"): o servidor
-  carimba tile/API com `Server-Timing: app;dur, at;desc` (after_request) e o
-  navegador precifica cada PerformanceResourceTiming ×3 (segurança), em R$
-  pela PTAX de venda do BCB (`/fx`, cache 6 h). `COST.vcpu/memGib` do
-  index.html = flags `--cpu/--memory` do deploy — mudar JUNTO; preços de
-  tabela Tier 2 (southamerica-east1) do Cloud Billing Catalog (conferidos
-  contra a fatura). Leituras de DEM: o servidor põe `src;desc="r2|gcs"` no
-  Server-Timing quando RENDERIZA (hit de cache não manda) — `_storage_src`,
-  mesma regra de tier do render — e o navegador precifica ~4 leituras pelo
-  preço de cada armazenamento. Acumulado por
-  navegador em localStorage (`cameratopo-cost-v1`, USD cru por dia).
-  Estimativas ×30 = segurança ×3 × valor de MERCADO ×10 (margem ~90% de app
-  comercial; `COST.safety`/`COST.market`). Serviço inteiro = custo REAL pago
-  (líquido das franquias, SEM fatores) lido pelo navegador do JSON público do
-  painel **gastos-nuvem** (`abiru.to/gastos-nuvem/data/costs.json`, CORS `*`,
-  1×/dia; casos `cameratopo` = Cloud Run e `fabdem` = R2, este dividido com
-  simujaules/amora). O antigo `/costs` (BigQuery) foi removido: exigia IAM de
-  BigQuery na SA que nunca foi concedido (403) e não via o R2.
+- **Custo desta sessão** (pílula do rodapé "custo desta sessão ≈ R$ … · 🪙
+  restam R$ …" + cartão): quanto ESTA aba tirou dos créditos públicos, pela
+  MESMA tabela que debita a caixa comum — pedidos que chegaram ao servidor ×
+  preço do pedido (`cameratopo`) + leituras do armazém de elevação × preço da
+  leitura (`fabdem`). Os preços em vigor vêm do `/pool` (campo `prices`, via
+  `poolSeen`); `COST.price` é só a reserva pra quando o saldo não foi lido e
+  `COST.readsPerFine` (leituras por tile de relevo fino) = `assume.cameratopo.reads`
+  do `prices.json` do atencao — mudar JUNTO (um teste de lá confere os três).
+  O servidor carimba tile/API com `Server-Timing: app;dur, at;desc`
+  (after_request) e põe `src;desc="r2|gcs"` quando RENDERIZA (hit de cache não
+  manda) — `_storage_src`, mesma regra de tier do render; só `r2` (mosaico
+  FABDEM de 30 m) tem preço por leitura. Cache do navegador e da borda da
+  Cloudflare não chegam ao servidor: sem custo. É estimativa: o saldo cai pelo
+  uso MEDIDO de todos os sites, e o navegador não vê pedido abortado nem os
+  arquivos da própria página. Acumulado por navegador em localStorage
+  (`cameratopo-uso-v1`: [pedidos, tiles finos] por dia; o preço entra na
+  exibição). O mesmo cartão mostra o saldo dos créditos (com "Recarregar com
+  Pix") e o custo REAL do serviço inteiro (líquido das franquias, sem margem),
+  lido pelo navegador do JSON público do painel **gastos-nuvem**
+  (`abiru.to/gastos-nuvem/data/costs.json`, CORS `*`, 1×/dia; casos
+  `cameratopo` = Cloud Run e `fabdem` = R2, este dividido com
+  simujaules/amora), em R$ pela PTAX de venda do BCB (`/fx`, cache 6 h). O
+  antigo `/costs` (BigQuery) foi removido: exigia IAM de BigQuery na SA que
+  nunca foi concedido (403) e não via o R2.
 - **Créditos públicos da Abirutolândia** (a caixa comum que mantém a
   Abirutolândia — o conjunto destes sites — em operação contínua; paga a nuvem de todos; o
   serviço mora no repo `atencao`, em `/pool`): `web/vendor/atencao/creditos.js`

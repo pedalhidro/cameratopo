@@ -9,6 +9,9 @@
 //       what to switch off when it is "empty", and switches it back on when it is not.
 //       onAlert({ level, text }) or onAlert(null), optional: what the alert says, each time it
 //       changes, for a site that also shows it somewhere of its own.
+//       onState(state), optional: every reading of the pool ({ balance, level, prices, … }),
+//       for a site that shows the balance, or prices a visit with the pool's price list
+//       (state.prices: reais per unit of use, by line: a request, a counted minute, a read).
 //   pool.open()         opens the recharge dialog
 //   pool.state()        the last state read, or null
 //   Creditos.cached()   the last state this browser saw (up to a day old), or null: lets a
@@ -128,7 +131,9 @@
       state = usable({ ...next, at: Date.now() });
       paint();
       if (state.level !== told) { told = state.level; try { options.onLevel && options.onLevel(told, state); } catch (e) { console.error(e); } }
+      seen();
     }
+    function seen() { try { options.onState && options.onState(state); } catch (e) { console.error(e); } }
     async function refresh() {
       try {
         const res = await fetch(endpoint + '/pool');
@@ -209,7 +214,7 @@
     function mount() {
       document.body.append(bar, dialog);
       paint();
-      if (state) { told = state.level; try { options.onLevel && options.onLevel(told, state); } catch (e) { console.error(e); } }
+      if (state) { told = state.level; try { options.onLevel && options.onLevel(told, state); } catch (e) { console.error(e); } seen(); }
       refresh();
       timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, EVERY);
       document.addEventListener('visibilitychange', () => {

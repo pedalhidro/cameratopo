@@ -1,6 +1,6 @@
 # Deploy automático pro Cloud Run (cameratopo.pedalhidrografi.co) a cada push
 # na `main`. Mesmos flags do deploy manual do CLAUDE.md — mudou um (cpu/memória,
-# max-instances…), mude AQUI também (e o COST.vcpu/memGib do index.html).
+# max-instances…), mude AQUI também.
 #
 # Autenticação SEM CHAVE (Workload Identity Federation), igual amora/simujaules:
 # o runner troca o token OIDC do GitHub por um token curto do GCP via o SA
