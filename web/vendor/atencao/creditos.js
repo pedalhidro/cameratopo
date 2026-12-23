@@ -35,6 +35,8 @@
     del(k) { try { localStorage.removeItem(k); } catch (e) { /* private mode */ } },
   };
   const money = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  // The balance, to four decimals: one request takes less than a cent, and it should show.
+  const exact = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 4, maximumFractionDigits: 4 });
   const usable = (s) => (s.level === 'empty' && s.pix === false ? { ...s, level: 'red' } : s);
   const cached = () => { const s = store.get(KEY); return s && typeof s.level === 'string' && Date.now() - s.at < DAY ? usable(s) : null; };
   function h(tag, props, ...children) {
@@ -44,8 +46,8 @@
     return el;
   }
   const TEXT = {
-    yellow: (s) => `Créditos da Abirutolândia acabando: restam ${money(s.balance)}.`,
-    red: (s) => (s.balance <= 0 ? 'Créditos da Abirutolândia esgotados. A recarga por Pix ainda não está ligada.' : `Créditos da Abirutolândia quase no fim: restam ${money(s.balance)}.`),
+    yellow: (s) => `Créditos da Abirutolândia acabando: restam ${exact(s.balance)}.`,
+    red: (s) => (s.balance <= 0 ? 'Créditos da Abirutolândia esgotados. A recarga por Pix ainda não está ligada.' : `Créditos da Abirutolândia quase no fim: restam ${exact(s.balance)}.`),
     empty: () => 'Créditos da Abirutolândia esgotados. Só o básico funciona até alguém recarregar.',
   };
 
@@ -123,7 +125,7 @@
       bar.querySelector('.creditos-shut').hidden = level === 'empty';
       const alert = shown ? `${level}|${barText.textContent}` : '';
       if (alert !== alerted) { alerted = alert; try { options.onAlert && options.onAlert(shown ? { level, text: barText.textContent } : null); } catch (e) { console.error(e); } }
-      balance.textContent = state ? money(state.balance) : 'sem leitura';
+      balance.textContent = state ? exact(state.balance) : 'sem leitura';
       const least = state ? state.min || 5 : 5;
       amount.min = String(least); amount.max = String(state ? state.max || 1000 : 1000);
       const empty = !!state && state.level === 'empty';
@@ -178,7 +180,7 @@
     function paid(r) {
       charge = null; store.del(PIX); clearTimeout(asking);
       if (r.pool) { floor = { in: r.pool.in, until: Date.now() + 120e3 }; set(r.pool); }
-      doneText.textContent = `Pagamento de ${money(r.amount)} confirmado. Obrigado! Saldo: ${money(state.balance)}.`;
+      doneText.textContent = `Pagamento de ${money(r.amount)} confirmado. Obrigado! Saldo: ${exact(state.balance)}.`;
       show('done');
     }
     function lost(text) {

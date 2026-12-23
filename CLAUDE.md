@@ -328,7 +328,9 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   responde 503 em tudo — com o serviço parecendo `Ready` (o master do gunicorn
   passa no probe TCP). Foi a causa do serviço nunca ter servido um tile.
 - **Custo desta sessão** (pílula do rodapé "custo desta sessão ≈ R$ … · 🪙
-  restam R$ …" + cartão): quanto ESTA aba tirou dos créditos públicos, pela
+  restam R$ …" + cartão): o SALDO vai com 4 casas (`brl4`; um pedido tira menos de
+  um centavo) e, se os dois valores não cabem na pílula (320 px, saldo de
+  milhares), fica só o saldo (`.tight`, medido no `renderCost`). É quanto ESTA aba tirou dos créditos públicos, pela
   MESMA tabela que debita a caixa comum — pedidos que chegaram ao servidor ×
   preço do pedido (`cameratopo`) + leituras do armazém de elevação × preço da
   leitura (`fabdem`). Os preços em vigor vêm do `/pool` (campo `prices`, via
