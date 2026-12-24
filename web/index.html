@@ -4080,7 +4080,7 @@ function renderCost() {
   const pool = left === null
     ? `<div class="fine">sem leitura do saldo no momento</div>`
     : "<ul>" +
-      `<li>${left < 0 ? "saldo" : "restam"}: <b>${brl4(left)}</b>, pra todos os sites da Abirutolândia</li>` +
+      `<li>${left < 0 ? "saldo" : "restam"}: <b>${brl4(left)}</b>, pra todos os sites da <a href="https://abiru.to/landia" target="_blank" rel="noopener">Abirutolândia</a></li>` +
       (poolState.rate > 0 ? `<li>uso estimado de todos os sites: ${brl2(poolState.rate)} por dia, até a medida de cada dia chegar</li>` : "") +
       (useLive() ? `<li>a Câmera Topográfica sai pelo uso real, que o servidor informa (último aviso às ${hm(poolState.live.cameratopo.at)})` +
         (poolState.live.cameratopo.share > 0 ? `; na estimativa ela pesa ${brl2(poolState.live.cameratopo.share)} por dia` : "") + "</li>" : "") +
@@ -4088,7 +4088,7 @@ function renderCost() {
       "</ul>" +
       `<button type="button" id="cost-recharge">Recarregar com Pix</button>`;
   const html =
-    `<div class="fine">Quanto esta sessão tirou dos créditos públicos da Abirutolândia</div>` +
+    `<div class="fine">Quanto esta sessão tirou dos créditos públicos da <a href="https://abiru.to/landia" target="_blank" rel="noopener">Abirutolândia</a></div>` +
     `<div class="big">${brl(total)}</div>` +
     `<div class="fine">esta sessão (esta aba), nos preços dos créditos</div>` +
     "<ul>" +
@@ -4310,7 +4310,7 @@ function contaCamada(id) { try { contador?.select("LAYER", nomeCamada(id)); } ca
 // saldo nada é desligado.
 const POOL_OFF = '#mode-seg button:not([data-mode="2d"]), #seg-dem button, #btn-pencil, #draw-tools button, #btn-copy-tiles, #btn-copy-ptl, ' +
   '#ptl-sd, #ptl-k, #xyz-form input, #xyz-form button, #route-open, .layer-row.pool-off input, .layer-row.pool-off button';
-function poolNudge() { toast("Créditos da Abirutolândia esgotados: recarregue pra religar"); }
+function poolNudge() { toast("Créditos da Abirutolândia esgotados: recarregue pra religar"); window.Creditos?.link?.(toastEl); }
 function syncPoolUi() {
   document.body.classList.toggle("pool-empty", poolEmpty);
   for (const el of document.querySelectorAll(POOL_OFF)) el.disabled = poolEmpty;
