@@ -328,8 +328,8 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   responde 503 em tudo — com o serviço parecendo `Ready` (o master do gunicorn
   passa no probe TCP). Foi a causa do serviço nunca ter servido um tile.
 - **Custo desta sessão** (pílula do rodapé "custo desta sessão ≈ R$ … · 🪙
-  restam R$ …" + cartão): o SALDO vai com 4 casas (`brl4`; um pedido tira menos de
-  um centavo) e, se os dois valores não cabem na pílula (320 px, saldo de
+  restam R$ …" + cartão): o SALDO vai em centavos, arredondado pra baixo
+  (`brlLeft`, igual ao widget), pode ficar negativo ("saldo -R$ …") e, se os dois valores não cabem na pílula (320 px, saldo de
   milhares), fica só o saldo (`.tight`, medido no `renderCost`). É quanto ESTA aba tirou dos créditos públicos, pela
   MESMA tabela que debita a caixa comum — pedidos que chegaram ao servidor ×
   preço do pedido (`cameratopo`) + leituras do armazém de elevação × preço da
@@ -361,7 +361,7 @@ referência canônica do comportamento-alvo** (não roda aqui; documentação vi
   Pix, e chama `applyPool(level)`. O saldo cai o dia todo: cada dia custa o uso
   MEDIDO ou, enquanto a medida não chega, uma estimativa (`rate`, média dos
   últimos dias medidos) — menos a parte da Câmera Topográfica, que sai pelo uso
-  que o servidor informa ao vivo —, e nunca fica negativo. Saldo zerado (`"empty"`) → só o BÁSICO: mapa
+  que o servidor informa ao vivo —, e pode ficar negativo, até −R$ 10. Saldo zerado ou negativo (`"empty"`) → só o BÁSICO: mapa
   2D, bases e relevo até o tier de 500 m (`POOL_RELIEF_Z`); globo, 3D, outras
   fontes, camadas do ⧉, XYZ, desenho e rotas ficam desligados (`POOL_OFF`,
   guardas `poolNudge()` em `setMode`/`setDrawMode`/…) e voltam NA HORA quando

@@ -4040,8 +4040,9 @@ function loadBilling() {
 const brl = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL",
   minimumFractionDigits: v < 1 ? 4 : 2, maximumFractionDigits: v < 1 ? 4 : 2 });
 const brl2 = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-// O SALDO dos créditos vai com 4 casas: um pedido tira menos de um centavo, e tem que aparecer.
-const brl4 = (v) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 4, maximumFractionDigits: 4 });
+// O SALDO dos créditos vai em centavos, arredondado pra baixo como no widget (vendor/atencao/creditos.js):
+// R$ 49,996 não vira R$ 50,00, e dever menos de um centavo não vira zero. Ele chega com 4 casas.
+const brlLeft = (v) => brl2(Math.floor(Math.round(v * 1e4) / 100) / 100);
 const hm = (iso) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 function renderCost() {
   costRaf = 0;
@@ -4049,11 +4050,11 @@ function renderCost() {
   if (!pill) return;
   const total = useCost(costAcc.req, costAcc.fine);
   const left = poolState && Number.isFinite(poolState.balance) ? poolState.balance : null;
-  // no celular só os números: "≈ R$ 0,0026 · 🪙 R$ 12,3456" (.cl some); e se nem assim couber
+  // no celular só os números: "≈ R$ 0,0026 · 🪙 R$ 12,34" (.cl some); e se nem assim couber
   // (tela de 320 px, saldo de milhares) fica só o saldo (.cs some) — o custo segue no cartão
   pill.classList.remove("tight");
   pill.innerHTML = `<span class="cs"><span class="cl">custo desta sessão </span>≈ ${brl(total)}${left === null ? "" : " · "}</span>` +
-    (left === null ? "" : `🪙 <span class="cl">${left < 0 ? "saldo" : "restam"} </span><span id="cost-left">${brl4(left)}</span>`);
+    (left === null ? "" : `🪙 <span class="cl">${left < 0 ? "saldo" : "restam"} </span><span id="cost-left">${brlLeft(left)}</span>`);
   if (left !== null && pill.scrollWidth > pill.clientWidth + 1) pill.classList.add("tight");
   const pop = document.getElementById("cost-pop");
   if (pop.hidden) return;
@@ -4080,7 +4081,7 @@ function renderCost() {
   const pool = left === null
     ? `<div class="fine">sem leitura do saldo no momento</div>`
     : "<ul>" +
-      `<li>${left < 0 ? "saldo" : "restam"}: <b>${brl4(left)}</b>, pra todos os sites da <a href="https://abiru.to/landia" target="_blank" rel="noopener">Abirutolândia</a></li>` +
+      `<li>${left < 0 ? "saldo" : "restam"}: <b>${brlLeft(left)}</b>, pra todos os sites da <a href="https://abiru.to/landia" target="_blank" rel="noopener">Abirutolândia</a></li>` +
       (poolState.rate > 0 ? `<li>uso estimado de todos os sites: ${brl2(poolState.rate)} por dia, até a medida de cada dia chegar</li>` : "") +
       (useLive() ? `<li>a Câmera Topográfica sai pelo uso real, que o servidor informa (último aviso às ${hm(poolState.live.cameratopo.at)})` +
         (poolState.live.cameratopo.share > 0 ? `; na estimativa ela pesa ${brl2(poolState.live.cameratopo.share)} por dia` : "") + "</li>" : "") +
@@ -4350,7 +4351,7 @@ function poolAlert(a) {
 function poolSeen(st) {
   poolState = st;
   if (usePending && useLive() && !useTimer) useSoon();   // uso de antes de saber que a caixa ouve o servidor
-  if (st && Number.isFinite(st.balance)) $("btn-creditos").textContent = `🪙 Créditos da Abirutolândia: ${brl4(st.balance)}`;
+  if (st && Number.isFinite(st.balance)) $("btn-creditos").textContent = `🪙 Créditos da Abirutolândia: ${brlLeft(st.balance)}`;
   renderCost();
 }
 const creditos = window.Creditos?.start({ onLevel: applyPool, onAlert: poolAlert, onState: poolSeen });
